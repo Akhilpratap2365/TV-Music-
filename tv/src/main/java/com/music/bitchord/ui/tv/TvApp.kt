@@ -116,6 +116,7 @@ import com.music.bitchord.ui.tv.theme.TvGlass
 import com.music.bitchord.ui.tv.theme.TvThemeColors
 import com.music.bitchord.ui.tv.theme.TvType
 import kotlinx.coroutines.delay
+import androidx.compose.animation.core.FastOutSlowInEasing
 
 /** The tabs of the top bar. Now Playing is a tab too, but it opens the player rather than a page. */
 enum class TvDestination(val label: String) {
@@ -447,8 +448,10 @@ fun TvApp(
                     )
                     AnimatedVisibility(
                         visible = isNowPlayingOpen,
-                        enter = scaleIn(initialScale = 0.94f, animationSpec = tween(260)) + fadeIn(tween(220)),
-                        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.97f, animationSpec = tween(180)),
+                        enter = scaleIn(initialScale = 0.95f, animationSpec = tween(300, easing = FastOutSlowInEasing)) +
+                            fadeIn(tween(260, easing = FastOutSlowInEasing)),
+                        exit = fadeOut(tween(210, easing = FastOutSlowInEasing)) +
+                            scaleOut(targetScale = 0.97f, animationSpec = tween(210, easing = FastOutSlowInEasing)),
                     ) {
                         // The player places its own focus (scrubber or stage).
                         Box(modifier = Modifier.fillMaxSize().focusGroup()) {
@@ -658,22 +661,36 @@ private fun TvMainShell(
 
     // The bar floats over pushed pages too, stepping aside as they scroll.
     val barVisible = !chrome.contentScrolled || barHasFocus
-    val barProgress by animateFloatAsState(if (barVisible) 1f else 0f, tween(260), label = "barProgress")
+    val barProgress by animateFloatAsState(
+        if (barVisible) 1f else 0f,
+        tween(280, easing = FastOutSlowInEasing),
+        label = "barProgress",
+    )
+    val shellAlpha by animateFloatAsState(
+        if (covered) 0f else 1f,
+        tween(220, easing = FastOutSlowInEasing),
+        label = "shellAlpha",
+    )
+    val basePageAlpha by animateFloatAsState(
+        if (activeDetail == null) 1f else 0f,
+        tween(200, easing = FastOutSlowInEasing),
+        label = "basePageAlpha",
+    )
 
     CompositionLocalProvider(LocalTvChrome provides chrome) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = if (covered) 0f else 1f }
+                .graphicsLayer { alpha = shellAlpha }
                 .focusProperties { onEnter = { if (covered) cancelFocusChange() } }
                 .focusGroup(),
         ) {
-            // The tab's page stays composed under a pushed page — not drawn, and
-            // fenced off from focus — so Back lands on the card that pushed it.
+            // The tab's page stays composed under a pushed page — smoothly dimmed out
+            // and fenced off from focus — so Back lands on the card that pushed it.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = if (activeDetail == null) 1f else 0f }
+                    .graphicsLayer { alpha = basePageAlpha }
                     .focusProperties { onEnter = { if (detailStack.isNotEmpty()) cancelFocusChange() } }
                     .focusGroup(),
             ) {
@@ -685,43 +702,70 @@ private fun TvMainShell(
                         .focusRequester(contentFocus)
                         .focusGroup(),
                 ) {
-                    stateHolder.SaveableStateProvider("${musicSource.id}:${destination.name}") {
-                        when (destination) {
-                            TvDestination.HOME -> TvHomeScreen(
-                                viewModel = viewModel,
-                                mediaController = mediaController,
-                                onNavigateToDetail = openDetail,
-                                onNavigateToNowPlaying = openNowPlaying,
-                            )
-                            TvDestination.LIBRARY -> TvLibraryScreen(
-                                viewModel = viewModel,
-                                mediaController = mediaController,
-                                playerState = playerState,
-                                onNavigateToDetail = openDetail,
-                                onNavigateToNowPlaying = openNowPlaying,
-                                onOpenAccount = onOpenAccount,
-                                onOpenAppleMusicAccount = onOpenAppleMusicAccount,
-                            )
-                            TvDestination.SEARCH -> TvSearchScreen(
-                                viewModel = viewModel,
-                                mediaController = mediaController,
-                                onNavigateToDetail = openDetail,
-                                onNavigateToNowPlaying = openNowPlaying,
-                            )
-                            TvDestination.SETTINGS -> TvSettingsScreen(
-                                viewModel = viewModel,
-                                mediaController = mediaController,
-                                onOpenAccount = onOpenAccount,
-                                onOpenAppleMusicAccount = onOpenAppleMusicAccount,
-                                onRunSetupAgain = onRunSetupAgain,
-                            )
+                    AnimatedContent(
+                        targetState = musicSource to destination,
+                        transitionSpec = {
+                            fadeIn(tween(220, easing = FastOutSlowInEasing))
+                                .togetherWith(fadeOut(tween(150, easing = FastOutSlowInEasing)))
+                        },
+                        label = "tvTabTransition",
+                        modifier = Modifier.fillMaxSize(),
+                    ) { (source, dest) ->
+                        stateHolder.SaveableStateProvider("${source.id}:${dest.name}") {
+                            when (dest) {
+                                TvDestination.HOME -> TvHomeScreen(
+                                    viewModel = viewModel,
+                                    mediaController = mediaController,
+                                    onNavigateToDetail = openDetail,
+                                    onNavigateToNowPlaying = openNowPlaying,
+                                )
+                                TvDestination.LIBRARY -> TvLibraryScreen(
+                                    viewModel = viewModel,
+                                    mediaController = mediaController,
+                                    playerState = playerState,
+                                    onNavigateToDetail = openDetail,
+                                    onNavigateToNowPlaying = openNowPlaying,
+                                    onOpenAccount = onOpenAccount,
+                                    onOpenAppleMusicAccount = onOpenAppleMusicAccount,
+                                )
+                                TvDestination.SEARCH -> TvSearchScreen(
+                                    viewModel = viewModel,
+                                    mediaController = mediaController,
+                                    onNavigateToDetail = openDetail,
+                                    onNavigateToNowPlaying = openNowPlaying,
+                                )
+                                TvDestination.SETTINGS -> TvSettingsScreen(
+                                    viewModel = viewModel,
+                                    mediaController = mediaController,
+                                    onOpenAccount = onOpenAccount,
+                                    onOpenAppleMusicAccount = onOpenAppleMusicAccount,
+                                    onRunSetupAgain = onRunSetupAgain,
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            if (activeDetail != null) {
-                androidx.compose.runtime.key(activeDetail) {
+            AnimatedContent(
+                targetState = activeDetail,
+                transitionSpec = {
+                    if (targetState != null) {
+                        (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                            scaleIn(initialScale = 0.975f, animationSpec = tween(240, easing = FastOutSlowInEasing)))
+                            .togetherWith(fadeOut(tween(160, easing = FastOutSlowInEasing)))
+                    } else {
+                        fadeIn(tween(160, easing = FastOutSlowInEasing))
+                            .togetherWith(
+                                fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                                    scaleOut(targetScale = 0.98f, animationSpec = tween(180, easing = FastOutSlowInEasing)),
+                            )
+                    }
+                },
+                label = "tvDetailTransition",
+                modifier = Modifier.fillMaxSize(),
+            ) { detail ->
+                if (detail != null) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -729,11 +773,11 @@ private fun TvMainShell(
                             .focusGroup(),
                     ) {
                         TvDetailScreen(
-                            browseId = activeDetail.browseId,
-                            initialTitle = activeDetail.title,
-                            initialSubtitle = activeDetail.subtitle,
-                            initialThumbnailUrl = activeDetail.thumbnailUrl,
-                            type = activeDetail.type,
+                            browseId = detail.browseId,
+                            initialTitle = detail.title,
+                            initialSubtitle = detail.subtitle,
+                            initialThumbnailUrl = detail.thumbnailUrl,
+                            type = detail.type,
                             viewModel = viewModel,
                             mediaController = mediaController,
                             playerState = playerState,

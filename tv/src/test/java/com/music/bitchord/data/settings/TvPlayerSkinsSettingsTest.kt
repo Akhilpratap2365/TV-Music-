@@ -38,12 +38,12 @@ class TvPlayerSkinsSettingsTest {
         assertEquals(SpeakerColorMode.GRAPHITE, TvSettings.tvSpeakerColorMode.value)
         assertTrue(TvSettings.tvSpeakerMoveWithMusic.value)
 
-        // Smart defaults when explicit mode is null
-        assertEquals(TvLyricsMode.NORMAL, effectiveTvLyricsMode(NowPlayingLayout.DEFAULT, null))
-        assertEquals(TvLyricsMode.NORMAL, effectiveTvLyricsMode(NowPlayingLayout.VINYL, null))
+        // Interactive Lyrics is the default across all layouts when explicit mode is null
+        assertEquals(TvLyricsMode.INTERACTIVE, effectiveTvLyricsMode(NowPlayingLayout.DEFAULT, null))
+        assertEquals(TvLyricsMode.INTERACTIVE, effectiveTvLyricsMode(NowPlayingLayout.VINYL, null))
         assertEquals(TvLyricsMode.INTERACTIVE, effectiveTvLyricsMode(NowPlayingLayout.POSTER, null))
-        assertEquals(TvLyricsMode.NORMAL, effectiveTvLyricsMode(NowPlayingLayout.TAPE_DECK, null))
-        assertEquals(TvLyricsMode.NORMAL, effectiveTvLyricsMode(NowPlayingLayout.SPEAKER, null))
+        assertEquals(TvLyricsMode.INTERACTIVE, effectiveTvLyricsMode(NowPlayingLayout.TAPE_DECK, null))
+        assertEquals(TvLyricsMode.INTERACTIVE, effectiveTvLyricsMode(NowPlayingLayout.SPEAKER, null))
 
         // Explicit selection overrides across all 5 skins
         assertEquals(TvLyricsMode.INTERACTIVE, effectiveTvLyricsMode(NowPlayingLayout.DEFAULT, TvLyricsMode.INTERACTIVE))

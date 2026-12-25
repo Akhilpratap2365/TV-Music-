@@ -69,6 +69,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 
 /** The accent for a song whose cover gives none. */
 private val DefaultAccent = Color(0xFF8E95A5)
@@ -174,11 +177,16 @@ fun TvNowPlayingScreen(
     val reduceBlur by AppSettings.reduceDynamicBlur.collectAsState()
     val interactiveLyrics = effectiveTvLyricsMode(activeLayout, explicitLyricsMode) == TvLyricsMode.INTERACTIVE
     val artworkAnalysis = rememberArtworkPlayerAnalysis(song.thumbnailUrl, 512)
-    val accent = if (activeLayout == NowPlayingLayout.SPEAKER) {
+    val rawAccent = if (activeLayout == NowPlayingLayout.SPEAKER) {
         rememberTvSpeakerAccent(song, artworkAnalysis.accent, artworkAnalysis.unavailable, DefaultAccent)
     } else {
         artworkAnalysis.accent ?: DefaultAccent
     }
+    val accent by animateColorAsState(
+        targetValue = rawAccent,
+        animationSpec = tween(560, easing = FastOutSlowInEasing),
+        label = "tvPlayerAccent",
+    )
 
     LaunchedEffect(song.videoId, durationMs) {
         viewModel.loadLyrics(
@@ -368,7 +376,7 @@ fun TvNowPlayingScreen(
         TvPlayerBackground(
             artworkUrl = song.thumbnailUrl,
             style = playerStyle,
-            layout = playerLayout,
+            layout = activeLayout,
             accent = accent,
         )
 
@@ -394,8 +402,12 @@ fun TvNowPlayingScreen(
         AnimatedContent(
             targetState = activeLayout,
             transitionSpec = {
-                fadeIn(tween(340, easing = FastOutSlowInEasing))
-                    .togetherWith(fadeOut(tween(220, easing = FastOutSlowInEasing)))
+                (fadeIn(tween(420, easing = FastOutSlowInEasing)) +
+                    scaleIn(initialScale = 0.975f, animationSpec = tween(420, easing = FastOutSlowInEasing)))
+                    .togetherWith(
+                        fadeOut(tween(240, easing = FastOutSlowInEasing)) +
+                            scaleOut(targetScale = 1.015f, animationSpec = tween(240, easing = FastOutSlowInEasing)),
+                    )
             },
             label = "tvNowPlayingStageTransition",
         ) { stageLayout ->

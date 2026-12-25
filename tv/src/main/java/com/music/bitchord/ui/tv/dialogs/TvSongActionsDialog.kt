@@ -72,7 +72,13 @@ import com.music.bitchord.ui.tv.components.TvTextField
 import com.music.bitchord.ui.tv.components.tvInitialFocus
 import com.music.bitchord.ui.tv.theme.TvGlass
 import com.music.bitchord.ui.tv.theme.TvType
+import com.music.bitchord.data.apple.AppleMusicTvRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+
+private val TvQueueActionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 /**
  * A song's actions from anywhere outside the player: works out whether it's
@@ -188,9 +194,14 @@ fun TvSongActionMenuDialog(
                     modifier = Modifier.tvInitialFocus(),
                     onClick = {
                         mediaController?.let { controller ->
-                            scope.launch {
+                            TvQueueActionScope.launch {
+                                val resolved = if (AppleMusicTvRepository.isAppleSong(song)) {
+                                    AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
+                                } else {
+                                    song
+                                }
                                 if (controller.mediaItemCount == 0) {
-                                    controller.playSongs(listOf(song), 0)
+                                    controller.playSongs(listOf(resolved), 0)
                                 } else {
                                     val timeline = (0 until controller.mediaItemCount)
                                         .map { idx -> controller.getMediaItemAt(idx).toSong() }
@@ -200,7 +211,7 @@ fun TvSongActionMenuDialog(
                                         isNext = true,
                                     )
                                     val queued = with(com.music.bitchord.playback.QueueCoordinator) {
-                                        song.copy(
+                                        resolved.copy(
                                             radioName = null,
                                             playbackSource = "Queue",
                                             playbackSourceType = com.music.bitchord.data.model.PlaybackSourceType.QUEUE,
@@ -221,9 +232,14 @@ fun TvSongActionMenuDialog(
                     trailingIcon = Icons.Rounded.PlaylistPlay,
                     onClick = {
                         mediaController?.let { controller ->
-                            scope.launch {
+                            TvQueueActionScope.launch {
+                                val resolved = if (AppleMusicTvRepository.isAppleSong(song)) {
+                                    AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
+                                } else {
+                                    song
+                                }
                                 if (controller.mediaItemCount == 0) {
-                                    controller.playSongs(listOf(song), 0)
+                                    controller.playSongs(listOf(resolved), 0)
                                 } else {
                                     val timeline = (0 until controller.mediaItemCount)
                                         .map { idx -> controller.getMediaItemAt(idx).toSong() }
@@ -233,7 +249,7 @@ fun TvSongActionMenuDialog(
                                         isNext = false,
                                     )
                                     val queued = with(com.music.bitchord.playback.QueueCoordinator) {
-                                        song.copy(
+                                        resolved.copy(
                                             radioName = null,
                                             playbackSource = "Queue",
                                             playbackSourceType = com.music.bitchord.data.model.PlaybackSourceType.QUEUE,
@@ -254,7 +270,16 @@ fun TvSongActionMenuDialog(
                     trailingIcon = Icons.Rounded.Radio,
                     onClick = {
                         val controller = mediaController
-                        if (controller != null) scope.launch { controller.startStation(song) }
+                        if (controller != null) {
+                            TvQueueActionScope.launch {
+                                val resolved = if (AppleMusicTvRepository.isAppleSong(song)) {
+                                    AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
+                                } else {
+                                    song
+                                }
+                                controller.startStation(resolved)
+                            }
+                        }
                         onDismiss()
                     },
                 )

@@ -64,6 +64,7 @@ import com.music.bitchord.ui.tv.theme.TvGlass
 import com.music.bitchord.ui.tv.theme.TvType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.animation.core.FastOutSlowInEasing
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Artwork colour
@@ -389,10 +390,11 @@ fun TvDialog(
 ) {
     var shown by remember { mutableStateOf(false) }
     var sawConfirmDown by remember { mutableStateOf(false) }
+    val openedAtMs = remember { android.os.SystemClock.uptimeMillis() }
     LaunchedEffect(Unit) { shown = true }
     val progress by animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(220),
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
         label = "tvDialogIn",
     )
 
@@ -428,7 +430,9 @@ fun TvDialog(
                             }
                         }
                         KeyEventType.KeyUp -> {
-                            if (!sawConfirmDown) {
+                            val withinOpenGrace = android.os.SystemClock.uptimeMillis() - openedAtMs < 250L
+                            if (!sawConfirmDown || withinOpenGrace) {
+                                sawConfirmDown = false
                                 true
                             } else {
                                 sawConfirmDown = false

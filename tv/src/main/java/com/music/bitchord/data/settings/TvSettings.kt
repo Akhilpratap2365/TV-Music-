@@ -45,7 +45,7 @@ enum class TvLyricsMode(val label: String) {
  * while Default and Vinyl default to [TvLyricsMode.NORMAL]. An explicit selection applies to all skins.
  */
 fun effectiveTvLyricsMode(layout: NowPlayingLayout, explicitMode: TvLyricsMode?): TvLyricsMode =
-    explicitMode ?: if (layout == NowPlayingLayout.POSTER) TvLyricsMode.INTERACTIVE else TvLyricsMode.NORMAL
+    explicitMode ?: TvLyricsMode.INTERACTIVE
 
 fun tvVinylAppearance(colorMode: VinylColorMode, finish: VinylFinish): VinylAppearance =
     VinylAppearance(

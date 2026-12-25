@@ -55,6 +55,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import androidx.compose.ui.composed
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -95,6 +99,11 @@ import com.music.bitchord.ui.tv.theme.TvDimensions
 import com.music.bitchord.ui.tv.theme.TvGlass
 import com.music.bitchord.ui.tv.theme.TvType
 import kotlin.math.floor
+import androidx.compose.animation.core.FastOutSlowInEasing
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.size.Scale
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Focus
@@ -137,7 +146,7 @@ fun Modifier.tvLift(
     )
     val ringAlpha = animateFloatAsState(
         targetValue = if (focused) 0.92f else 0f,
-        animationSpec = tween(140),
+        animationSpec = tween(160, easing = FastOutSlowInEasing),
         label = "tvFocusRing",
     )
     return this
@@ -174,13 +183,75 @@ fun Modifier.tvClick(
     enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
-): Modifier = combinedClickable(
-    interactionSource = interactionSource,
-    indication = null,
-    enabled = enabled,
-    onLongClick = onLongClick,
-    onClick = onClick,
-)
+): Modifier {
+    if (onLongClick == null) {
+        return combinedClickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+            onClick = onClick,
+        )
+    }
+    return composed {
+        val scope = rememberCoroutineScope()
+        val currentOnClick by rememberUpdatedState(onClick)
+        val currentOnLongClick by rememberUpdatedState(onLongClick)
+        var longPressJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+        var longPressTriggered by remember { mutableStateOf(false) }
+
+        this
+            .onFocusChanged { state ->
+                if (!state.isFocused) {
+                    longPressJob?.cancel()
+                    longPressJob = null
+                }
+            }
+            .onPreviewKeyEvent { event ->
+                if (!enabled) return@onPreviewKeyEvent false
+                val isConfirm = when (event.nativeKeyEvent.keyCode) {
+                    android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+                    android.view.KeyEvent.KEYCODE_ENTER,
+                    android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+                    android.view.KeyEvent.KEYCODE_SPACE,
+                    android.view.KeyEvent.KEYCODE_BUTTON_A -> true
+                    else -> false
+                }
+                if (!isConfirm) return@onPreviewKeyEvent false
+                when (event.type) {
+                    androidx.compose.ui.input.key.KeyEventType.KeyDown -> {
+                        if (event.nativeKeyEvent.repeatCount == 0) {
+                            longPressTriggered = false
+                            longPressJob?.cancel()
+                            longPressJob = scope.launch {
+                                kotlinx.coroutines.delay(450L)
+                                longPressTriggered = true
+                                currentOnLongClick()
+                            }
+                        }
+                        true
+                    }
+                    androidx.compose.ui.input.key.KeyEventType.KeyUp -> {
+                        longPressJob?.cancel()
+                        longPressJob = null
+                        if (longPressTriggered) {
+                            longPressTriggered = false
+                        } else {
+                            currentOnClick()
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
+    }
+}
 
 /**
  * Fills the layer behind the content with the resting colour, or the white platter
@@ -195,7 +266,7 @@ fun Modifier.tvPlatter(
     val isFocused by interactionSource.collectIsFocusedAsState()
     val color = animateColorAsState(
         targetValue = if (isFocused) focused else resting,
-        animationSpec = tween(140),
+        animationSpec = tween(160, easing = FastOutSlowInEasing),
         label = "tvPlatter",
     )
     return drawBehind { drawRect(color.value) }
@@ -412,8 +483,10 @@ fun TvArtwork(
     shape: Shape = RoundedCornerShape(10.dp),
     px: Int = 640,
     glyph: ImageVector = Icons.Rounded.MusicNote,
+    crossfadeMs: Int = 0,
 ) {
     val model = remember(url, px) { url.artworkAt(px) ?: url }
+    val platformContext = LocalPlatformContext.current
     Box(
         modifier = modifier
             .clip(shape)
@@ -426,7 +499,20 @@ fun TvArtwork(
             tint = Color.White.copy(alpha = 0.22f),
             modifier = Modifier.fillMaxSize(0.34f),
         )
-        val request = com.music.bitchord.ui.graphics.rememberCompactArtworkRequest(model, px)
+        val request = if (crossfadeMs > 0) {
+            remember(platformContext, model, px, crossfadeMs) {
+                model?.takeIf { it.isNotBlank() }?.let { validUrl ->
+                    ImageRequest.Builder(platformContext)
+                        .data(validUrl)
+                        .size(px)
+                        .scale(Scale.FILL)
+                        .crossfade(crossfadeMs)
+                        .build()
+                }
+            }
+        } else {
+            com.music.bitchord.ui.graphics.rememberCompactArtworkRequest(model, px)
+        }
         if (request != null) {
             AsyncImage(
                 model = request,

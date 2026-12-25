@@ -132,6 +132,11 @@ import com.music.bitchord.ui.tv.theme.TvType
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import java.util.Locale
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Backdrop
@@ -292,38 +297,54 @@ private fun TvStageTitleColumn(
     controlsVisible: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val captionAlpha by animateFloatAsState(if (controlsVisible) 0f else 1f, tween(280), label = "skinCaption")
-    Column(
+    val captionAlpha by animateFloatAsState(
+        if (controlsVisible) 0f else 1f,
+        tween(300, easing = FastOutSlowInEasing),
+        label = "skinCaption",
+    )
+    AnimatedContent(
+        targetState = song,
+        contentKey = { it.videoId },
+        transitionSpec = {
+            (fadeIn(tween(300, easing = FastOutSlowInEasing)) +
+                slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it / 6 })
+                .togetherWith(
+                    fadeOut(tween(170, easing = FastOutSlowInEasing)) +
+                        slideOutVertically(tween(170, easing = FastOutSlowInEasing)) { -it / 8 },
+                )
+        },
+        label = "tvStageTitleGlide",
         modifier = modifier.graphicsLayer { alpha = captionAlpha },
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = song.title,
-            style = TvType.Title.copy(fontSize = 30.sp, lineHeight = 36.sp),
-            color = TvGlass.TextPrimary,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (song.artist.isNotBlank()) {
-            Spacer(modifier = Modifier.height(8.dp))
+    ) { currentSong ->
+        Column(verticalArrangement = Arrangement.Center) {
             Text(
-                text = song.artist,
-                style = TvType.Headline.copy(fontWeight = FontWeight.W500),
-                color = TvGlass.TextSecondary,
-                maxLines = 2,
+                text = currentSong.title,
+                style = TvType.Title.copy(fontSize = 30.sp, lineHeight = 36.sp),
+                color = TvGlass.TextPrimary,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-        val album = song.albumName?.takeIf { it.isNotBlank() }
-        if (album != null) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = album,
-                style = TvType.Body,
-                color = TvGlass.TextTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (currentSong.artist.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = currentSong.artist,
+                    style = TvType.Headline.copy(fontWeight = FontWeight.W500),
+                    color = TvGlass.TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val album = currentSong.albumName?.takeIf { it.isNotBlank() }
+            if (album != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = album,
+                    style = TvType.Body,
+                    color = TvGlass.TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -354,7 +375,7 @@ internal fun TvNowPlayingStage(
     modifier: Modifier = Modifier,
 ) {
     // While the transport is up the lyrics fade out above it rather than run under it.
-    val underControls by animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320), label = "lyricsFade")
+    val underControls by animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320, easing = FastOutSlowInEasing), label = "lyricsFade")
     val canvasEnabled by AppSettings.animatedCanvas.collectAsState()
     val canvasOverCellular by AppSettings.canvasOverCellular.collectAsState()
     val meteredConnection by AppSettings.meteredConnection.collectAsState()
@@ -368,7 +389,7 @@ internal fun TvNowPlayingStage(
         canvas = null
         canvas = if (allowCanvas) CanvasRepository.canvasFor(song) else null
     }
-    val side by animateFloatAsState(if (showLyrics) 1f else 0f, tween(520), label = "artToSide")
+    val side by animateFloatAsState(if (showLyrics) 1f else 0f, tween(520, easing = FastOutSlowInEasing), label = "artToSide")
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val centredSize = (maxHeight * 0.62f).coerceAtMost(320.dp)
@@ -396,7 +417,7 @@ internal fun TvNowPlayingStage(
                     clip = true
                 },
         ) {
-            TvArtwork(url = song.thumbnailUrl, px = 1024, shape = RectangleShape, modifier = Modifier.fillMaxSize())
+            TvArtwork(url = song.thumbnailUrl, px = 1024, shape = RectangleShape, crossfadeMs = 360, modifier = Modifier.fillMaxSize())
             if (allowCanvas) {
                 canvas?.takeIf { !disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY }?.let {
                     CanvasArtworkPlayer(canvas = it, isPlaying = isPlaying, modifier = Modifier.fillMaxSize())
@@ -406,11 +427,22 @@ internal fun TvNowPlayingStage(
 
         // With the transport away, the song is named under the cover: the title and
         // artist the transport carries, riding the same glide to the side.
-        val captionShown by animateFloatAsState(if (controlsVisible) 0f else 1f, tween(320), label = "captionFade")
+        val captionShown by animateFloatAsState(if (controlsVisible) 0f else 1f, tween(320, easing = FastOutSlowInEasing), label = "captionFade")
         if (captionShown > 0f) {
             val captionGap = 14.dp
             val sideCaptionY = sideY + sideSize + captionGap
-            Column(
+            AnimatedContent(
+                targetState = song,
+                contentKey = { it.videoId },
+                transitionSpec = {
+                    (fadeIn(tween(300, easing = FastOutSlowInEasing)) +
+                        slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it / 6 })
+                        .togetherWith(
+                            fadeOut(tween(170, easing = FastOutSlowInEasing)) +
+                                slideOutVertically(tween(170, easing = FastOutSlowInEasing)) { -it / 8 },
+                        )
+                },
+                label = "tvDefaultCaptionGlide",
                 modifier = Modifier
                     .offset(x = centredX, y = centredY + centredSize + captionGap)
                     .width(centredSize)
@@ -423,25 +455,26 @@ internal fun TvNowPlayingStage(
                         translationY = lerp(0f, (sideCaptionY - (centredY + centredSize + captionGap)).toPx(), side)
                         alpha = captionShown
                     },
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = song.title,
-                    style = TvType.Title.copy(fontSize = 19.sp, lineHeight = 24.sp),
-                    color = TvGlass.TextPrimary,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (song.artist.isNotBlank()) {
+            ) { currentSong ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = song.artist,
-                        style = TvType.Body.copy(fontWeight = FontWeight.W400, fontSize = 14.sp),
-                        color = TvGlass.TextSecondary,
+                        text = currentSong.title,
+                        style = TvType.Title.copy(fontSize = 19.sp, lineHeight = 24.sp),
+                        color = TvGlass.TextPrimary,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (currentSong.artist.isNotBlank()) {
+                        Text(
+                            text = currentSong.artist,
+                            style = TvType.Body.copy(fontWeight = FontWeight.W400, fontSize = 14.sp),
+                            color = TvGlass.TextSecondary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -939,26 +972,41 @@ internal fun TvTransport(
             .padding(start = 45.dp, end = 45.dp, top = 77.dp, bottom = 24.dp),
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = song.title,
-                    style = TvType.Title.copy(fontSize = 19.sp, lineHeight = 24.sp),
-                    color = TvGlass.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = listOf(song.artist, song.albumName.orEmpty()).filter { it.isNotBlank() }.joinToString(" — "),
-                    style = TvType.Body.copy(fontWeight = FontWeight.W400, fontSize = 14.sp),
-                    color = TvGlass.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                TvQualityLine(
-                    songVideoId = song.videoId,
-                    showStats = showStats,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
+            AnimatedContent(
+                targetState = song,
+                contentKey = { it.videoId },
+                transitionSpec = {
+                    (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                        slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 6 })
+                        .togetherWith(
+                            fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                                slideOutVertically(tween(150, easing = FastOutSlowInEasing)) { -it / 8 },
+                        )
+                },
+                label = "tvTransportTrackGlide",
+                modifier = Modifier.weight(1f),
+            ) { currentSong ->
+                Column {
+                    Text(
+                        text = currentSong.title,
+                        style = TvType.Title.copy(fontSize = 19.sp, lineHeight = 24.sp),
+                        color = TvGlass.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = listOf(currentSong.artist, currentSong.albumName.orEmpty()).filter { it.isNotBlank() }.joinToString(" — "),
+                        style = TvType.Body.copy(fontWeight = FontWeight.W400, fontSize = 14.sp),
+                        color = TvGlass.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TvQualityLine(
+                        songVideoId = currentSong.videoId,
+                        showStats = showStats,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                 TvTransportButton(
@@ -1002,8 +1050,8 @@ internal fun TvTransport(
         )
         AnimatedVisibility(
             visible = upNextOpen,
-            enter = expandVertically(tween(300)) + fadeIn(tween(240)),
-            exit = shrinkVertically(tween(260)) + fadeOut(tween(180)),
+            enter = expandVertically(tween(300, easing = FastOutSlowInEasing)) + fadeIn(tween(240, easing = FastOutSlowInEasing)),
+            exit = shrinkVertically(tween(240, easing = FastOutSlowInEasing)) + fadeOut(tween(180, easing = FastOutSlowInEasing)),
         ) {
             Column {
                 Spacer(modifier = Modifier.height(18.dp))
