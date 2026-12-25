@@ -3,6 +3,9 @@ package com.music.bitchord.ui.tv.player
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -142,6 +145,15 @@ fun TvNowPlayingScreen(
     val autoplayMode by AppSettings.autoplayMode.collectAsState()
     val playerStyle by TvSettings.tvPlayerStyle.collectAsState()
     val playerLayout by TvSettings.tvPlayerLayout.collectAsState()
+    val playerLayoutRandom by TvSettings.tvPlayerLayoutRandom.collectAsState()
+    var activeRandomLayout by remember { mutableStateOf(NowPlayingLayout.entries.random()) }
+    LaunchedEffect(song.videoId, playerLayoutRandom) {
+        if (playerLayoutRandom) {
+            val candidates = NowPlayingLayout.entries.filter { it != activeRandomLayout }
+            activeRandomLayout = candidates.random()
+        }
+    }
+    val activeLayout = if (playerLayoutRandom) activeRandomLayout else playerLayout
     val explicitLyricsMode by TvSettings.tvLyricsMode.collectAsState()
     val vinylFullDisc by TvSettings.tvVinylFullDisc.collectAsState()
     val vinylColorMode by TvSettings.tvVinylColorMode.collectAsState()
@@ -160,9 +172,9 @@ fun TvNowPlayingScreen(
     val speakerMoveWithMusic by TvSettings.tvSpeakerMoveWithMusic.collectAsState()
     val reduceMotion by AppSettings.reduceAnimation.collectAsState()
     val reduceBlur by AppSettings.reduceDynamicBlur.collectAsState()
-    val interactiveLyrics = effectiveTvLyricsMode(playerLayout, explicitLyricsMode) == TvLyricsMode.INTERACTIVE
+    val interactiveLyrics = effectiveTvLyricsMode(activeLayout, explicitLyricsMode) == TvLyricsMode.INTERACTIVE
     val artworkAnalysis = rememberArtworkPlayerAnalysis(song.thumbnailUrl, 512)
-    val accent = if (playerLayout == NowPlayingLayout.SPEAKER) {
+    val accent = if (activeLayout == NowPlayingLayout.SPEAKER) {
         rememberTvSpeakerAccent(song, artworkAnalysis.accent, artworkAnalysis.unavailable, DefaultAccent)
     } else {
         artworkAnalysis.accent ?: DefaultAccent
@@ -379,7 +391,15 @@ fun TvNowPlayingScreen(
         )
 
         val dim by animateFloatAsState(if (upNextOpen) 0.12f else 1f, tween(280), label = "stageDim")
-        when (playerLayout) {
+        AnimatedContent(
+            targetState = activeLayout,
+            transitionSpec = {
+                fadeIn(tween(340, easing = FastOutSlowInEasing))
+                    .togetherWith(fadeOut(tween(220, easing = FastOutSlowInEasing)))
+            },
+            label = "tvNowPlayingStageTransition",
+        ) { stageLayout ->
+        when (stageLayout) {
             NowPlayingLayout.DEFAULT -> TvNowPlayingStage(
                 song = song,
                 isPlaying = isPlaying,
@@ -487,6 +507,7 @@ fun TvNowPlayingScreen(
                 onSeek = { mediaController?.seekTo(it) },
                 modifier = Modifier.graphicsLayer { alpha = dim },
             )
+        }
         }
 
         AnimatedVisibility(

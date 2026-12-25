@@ -133,7 +133,8 @@ fun tvPlayerLayoutSummary(
     tapeDeckWholeReels: Boolean = true,
     tapeDeckReelsLevel: Boolean = false,
     speakerFull: Boolean = true,
-): String = when (layout) {
+    isRandom: Boolean = false,
+): String = if (isRandom) "Random" else when (layout) {
     NowPlayingLayout.DEFAULT -> "Default"
     NowPlayingLayout.VINYL -> if (fullDisc) "Vinyl · Full Disc" else "Vinyl · Cropped"
     NowPlayingLayout.POSTER -> "Poster"
@@ -190,6 +191,7 @@ object TvSettings {
     val tvNavLayout = MutableStateFlow("left_rail")
     val tvPlayerStyle = MutableStateFlow(TvPlayerStyle.DEFAULT)
     val tvPlayerLayout = MutableStateFlow(NowPlayingLayout.DEFAULT)
+    val tvPlayerLayoutRandom = MutableStateFlow(false)
     val tvLyricsMode = MutableStateFlow<TvLyricsMode?>(null)
     val tvVinylFullDisc = MutableStateFlow(true)
     val tvVinylColorMode = MutableStateFlow(VinylColorMode.BLACK)
@@ -236,6 +238,7 @@ object TvSettings {
         tvPlayerLayout.value = runCatching {
             NowPlayingLayout.valueOf(prefs.getString(KEY_TV_PLAYER_LAYOUT, null) ?: NowPlayingLayout.DEFAULT.name)
         }.getOrDefault(NowPlayingLayout.DEFAULT)
+        tvPlayerLayoutRandom.value = prefs.getBoolean(KEY_TV_PLAYER_LAYOUT_RANDOM, false)
         tvLyricsMode.value = prefs.getString(KEY_TV_LYRICS_MODE, null)?.let { raw ->
             runCatching { TvLyricsMode.valueOf(raw) }.getOrNull()
         }
@@ -376,8 +379,17 @@ object TvSettings {
     }
 
     fun setTvPlayerLayout(layout: NowPlayingLayout) {
+        tvPlayerLayoutRandom.value = false
         tvPlayerLayout.value = layout
-        save { putString(KEY_TV_PLAYER_LAYOUT, layout.name) }
+        save {
+            putBoolean(KEY_TV_PLAYER_LAYOUT_RANDOM, false)
+            putString(KEY_TV_PLAYER_LAYOUT, layout.name)
+        }
+    }
+
+    fun setTvPlayerLayoutRandom(enabled: Boolean) {
+        tvPlayerLayoutRandom.value = enabled
+        save { putBoolean(KEY_TV_PLAYER_LAYOUT_RANDOM, enabled) }
     }
 
     fun setTvLyricsMode(mode: TvLyricsMode?) {
@@ -637,6 +649,7 @@ object TvSettings {
     private const val KEY_TV_NAV_LAYOUT = "tv_nav_layout"
     private const val KEY_TV_PLAYER_STYLE = "tv_player_style"
     private const val KEY_TV_PLAYER_LAYOUT = "tv_player_layout"
+    private const val KEY_TV_PLAYER_LAYOUT_RANDOM = "tv_player_layout_random"
     private const val KEY_TV_LYRICS_MODE = "tv_lyrics_mode"
     private const val KEY_TV_VINYL_FULL_DISC = "tv_vinyl_full_disc"
     private const val KEY_TV_VINYL_COLOR_MODE = "tv_vinyl_color_mode"

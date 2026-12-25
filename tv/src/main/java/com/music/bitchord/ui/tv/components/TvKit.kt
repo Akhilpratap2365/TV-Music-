@@ -100,7 +100,7 @@ import kotlin.math.floor
 // Focus
 // ─────────────────────────────────────────────────────────────────────────────
 
-private val LiftSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 420f)
+private val LiftSpring = spring<Float>(dampingRatio = 0.88f, stiffness = 480f)
 private val LiftDpSpring = spring<Dp>(dampingRatio = 1f, stiffness = 420f)
 
 /**

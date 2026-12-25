@@ -93,6 +93,7 @@ import com.music.bitchord.ui.tv.theme.TvType
 @Composable
 fun TvPlayerLayoutDialog(onDismiss: () -> Unit) {
     val layout by TvSettings.tvPlayerLayout.collectAsState()
+    val isRandom by TvSettings.tvPlayerLayoutRandom.collectAsState()
     val explicitLyricsMode by TvSettings.tvLyricsMode.collectAsState()
     val lyricsStyle by AppSettings.lyricsStyle.collectAsState()
     val playerStyle by TvSettings.tvPlayerStyle.collectAsState()
@@ -144,7 +145,7 @@ fun TvPlayerLayoutDialog(onDismiss: () -> Unit) {
     TvDialog(
         title = "Player Layout",
         message = "Choose a Now Playing layout and tune its style for this TV.",
-        width = 680.dp,
+        width = 780.dp,
         onDismissRequest = onDismiss,
     ) {
         Row(
@@ -154,7 +155,7 @@ fun TvPlayerLayoutDialog(onDismiss: () -> Unit) {
             LayoutPreviewCard(
                 option = NowPlayingLayout.DEFAULT,
                 label = "Default",
-                selected = layout == NowPlayingLayout.DEFAULT,
+                selected = !isRandom && layout == NowPlayingLayout.DEFAULT,
                 vinylFullDisc = vinylFullDisc,
                 tapeDeckWholeReels = tapeDeckWholeReels,
                 tapeDeckReelsLevel = tapeDeckReelsLevel,
@@ -162,12 +163,12 @@ fun TvPlayerLayoutDialog(onDismiss: () -> Unit) {
                 onClick = { TvSettings.setTvPlayerLayout(NowPlayingLayout.DEFAULT) },
                 modifier = Modifier
                     .weight(1f)
-                    .then(if (layout == NowPlayingLayout.DEFAULT) Modifier.tvInitialFocus() else Modifier),
+                    .then(if (!isRandom && layout == NowPlayingLayout.DEFAULT) Modifier.tvInitialFocus() else Modifier),
             )
             LayoutPreviewCard(
                 option = NowPlayingLayout.VINYL,
                 label = "Vinyl",
-                selected = layout == NowPlayingLayout.VINYL,
+                selected = !isRandom && layout == NowPlayingLayout.VINYL,
                 vinylFullDisc = vinylFullDisc,
                 tapeDeckWholeReels = tapeDeckWholeReels,
                 tapeDeckReelsLevel = tapeDeckReelsLevel,
@@ -175,12 +176,12 @@ fun TvPlayerLayoutDialog(onDismiss: () -> Unit) {
                 onClick = { TvSettings.setTvPlayerLayout(NowPlayingLayout.VINYL) },
                 modifier = Modifier
                     .weight(1f)
-                    .then(if (layout == NowPlayingLayout.VINYL) Modifier.tvInitialFocus() else Modifier),
+                    .then(if (!isRandom && layout == NowPlayingLayout.VINYL) Modifier.tvInitialFocus() else Modifier),
             )
             LayoutPreviewCard(
                 option = NowPlayingLayout.POSTER,
                 label = "Poster",
-                selected = layout == NowPlayingLayout.POSTER,
+                selected = !isRandom && layout == NowPlayingLayout.POSTER,
                 vinylFullDisc = vinylFullDisc,
                 tapeDeckWholeReels = tapeDeckWholeReels,
                 tapeDeckReelsLevel = tapeDeckReelsLevel,
@@ -188,12 +189,12 @@ fun TvPlayerLayoutDialog(onDismiss: () -> Unit) {
                 onClick = { TvSettings.setTvPlayerLayout(NowPlayingLayout.POSTER) },
                 modifier = Modifier
                     .weight(1f)
-                    .then(if (layout == NowPlayingLayout.POSTER) Modifier.tvInitialFocus() else Modifier),
+                    .then(if (!isRandom && layout == NowPlayingLayout.POSTER) Modifier.tvInitialFocus() else Modifier),
             )
             LayoutPreviewCard(
                 option = NowPlayingLayout.TAPE_DECK,
                 label = "Tape deck",
-                selected = layout == NowPlayingLayout.TAPE_DECK,
+                selected = !isRandom && layout == NowPlayingLayout.TAPE_DECK,
                 vinylFullDisc = vinylFullDisc,
                 tapeDeckWholeReels = tapeDeckWholeReels,
                 tapeDeckReelsLevel = tapeDeckReelsLevel,
@@ -201,12 +202,12 @@ fun TvPlayerLayoutDialog(onDismiss: () -> Unit) {
                 onClick = { TvSettings.setTvPlayerLayout(NowPlayingLayout.TAPE_DECK) },
                 modifier = Modifier
                     .weight(1f)
-                    .then(if (layout == NowPlayingLayout.TAPE_DECK) Modifier.tvInitialFocus() else Modifier),
+                    .then(if (!isRandom && layout == NowPlayingLayout.TAPE_DECK) Modifier.tvInitialFocus() else Modifier),
             )
             LayoutPreviewCard(
                 option = NowPlayingLayout.SPEAKER,
                 label = "Speaker",
-                selected = layout == NowPlayingLayout.SPEAKER,
+                selected = !isRandom && layout == NowPlayingLayout.SPEAKER,
                 vinylFullDisc = vinylFullDisc,
                 tapeDeckWholeReels = tapeDeckWholeReels,
                 tapeDeckReelsLevel = tapeDeckReelsLevel,
@@ -214,7 +215,20 @@ fun TvPlayerLayoutDialog(onDismiss: () -> Unit) {
                 onClick = { TvSettings.setTvPlayerLayout(NowPlayingLayout.SPEAKER) },
                 modifier = Modifier
                     .weight(1f)
-                    .then(if (layout == NowPlayingLayout.SPEAKER) Modifier.tvInitialFocus() else Modifier),
+                    .then(if (!isRandom && layout == NowPlayingLayout.SPEAKER) Modifier.tvInitialFocus() else Modifier),
+            )
+            LayoutPreviewCard(
+                option = null,
+                label = "Random",
+                selected = isRandom,
+                vinylFullDisc = vinylFullDisc,
+                tapeDeckWholeReels = tapeDeckWholeReels,
+                tapeDeckReelsLevel = tapeDeckReelsLevel,
+                speakerFull = speakerFull,
+                onClick = { TvSettings.setTvPlayerLayoutRandom(true) },
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (isRandom) Modifier.tvInitialFocus() else Modifier),
             )
         }
 
@@ -284,7 +298,17 @@ fun TvPlayerLayoutDialog(onDismiss: () -> Unit) {
                 }
             }
 
-            when (layout) {
+            if (isRandom) {
+                item(key = "random_info") {
+                    TvListRow(
+                        title = "Auto-Switch Layout",
+                        subtitle = "Randomly switches between Default, Vinyl, Poster, Tape deck, and Speaker on every song change.",
+                        value = "Every Song",
+                        enabled = false,
+                        onClick = {},
+                    )
+                }
+            } else when (layout) {
                 NowPlayingLayout.DEFAULT -> {
                     item(key = "default_bg") {
                         TvListRow(
@@ -578,7 +602,7 @@ private fun Modifier.onLeftRightKey(onToggle: () -> Unit): Modifier = onKeyEvent
 
 @Composable
 private fun LayoutPreviewCard(
-    option: NowPlayingLayout,
+    option: NowPlayingLayout?,
     label: String,
     selected: Boolean,
     vinylFullDisc: Boolean,
@@ -627,6 +651,26 @@ private fun LayoutPreviewCard(
                 val w = size.width
                 val h = size.height
                 when (option) {
+                    null -> {
+                        // Random mode preview: stacked shuffle cards + sparkle dots
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.25f),
+                            topLeft = Offset(w * 0.14f, h * 0.22f),
+                            size = Size(w * 0.30f, h * 0.52f),
+                            cornerRadius = CornerRadius(4f, 4f),
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.45f),
+                            radius = h * 0.24f,
+                            center = Offset(w * 0.50f, h * 0.50f),
+                        )
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.85f),
+                            topLeft = Offset(w * 0.62f, h * 0.26f),
+                            size = Size(w * 0.24f, h * 0.48f),
+                            cornerRadius = CornerRadius(4f, 4f),
+                        )
+                    }
                     NowPlayingLayout.DEFAULT -> {
                         val art = h * 0.58f
                         drawRoundRect(

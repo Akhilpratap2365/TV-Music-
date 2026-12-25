@@ -396,7 +396,7 @@ internal fun TvNowPlayingStage(
                     clip = true
                 },
         ) {
-            TvArtwork(url = song.thumbnailUrl, px = 720, shape = RectangleShape, modifier = Modifier.fillMaxSize())
+            TvArtwork(url = song.thumbnailUrl, px = 1024, shape = RectangleShape, modifier = Modifier.fillMaxSize())
             if (allowCanvas) {
                 canvas?.takeIf { !disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY }?.let {
                     CanvasArtworkPlayer(canvas = it, isPlaying = isPlaying, modifier = Modifier.fillMaxSize())

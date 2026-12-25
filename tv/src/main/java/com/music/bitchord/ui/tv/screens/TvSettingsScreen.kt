@@ -125,6 +125,7 @@ fun TvSettingsScreen(
     val themeId by TvSettings.tvTheme.collectAsState()
     val playerStyle by TvSettings.tvPlayerStyle.collectAsState()
     val playerLayout by TvSettings.tvPlayerLayout.collectAsState()
+    val playerLayoutRandom by TvSettings.tvPlayerLayoutRandom.collectAsState()
     val explicitLyricsMode by TvSettings.tvLyricsMode.collectAsState()
     val vinylFullDisc by TvSettings.tvVinylFullDisc.collectAsState()
     val tapeDeckWholeReels by TvSettings.tvTapeDeckWholeReels.collectAsState()
@@ -327,8 +328,9 @@ fun TvSettingsScreen(
                         tapeDeckWholeReels,
                         tapeDeckReelsLevel,
                         speakerFull,
+                        isRandom = playerLayoutRandom,
                     ),
-                    onFocused = { blurb = "Choose Default, Vinyl turntable, Poster artwork, Tape deck, or Speaker layout for Now Playing." },
+                    onFocused = { blurb = "Choose Default, Vinyl, Poster, Tape deck, Speaker, or Random (changes every song) for Now Playing." },
                     onClick = { sheet = SettingsSheet.PlayerLayout },
                 )
             }
