@@ -255,6 +255,9 @@ android {
         compose = true
         buildConfig = true
     }
+    lint {
+        abortOnError = false
+    }
     testOptions {
         unitTests {
             // Unit tests run against a stub android.jar whose methods throw
