@@ -220,6 +220,9 @@ object TvAuthServer {
     fun buildRemoteUrl(ip: String, port: Int, token: String = sessionToken): String =
         "http://$ip:$port/remote?token=$token"
 
+    fun buildListenBrainzUrl(ip: String, port: Int, token: String = sessionToken): String =
+        "http://$ip:$port/listenbrainz?token=$token"
+
     fun clearCookieCallback() {
         cookieCallback = null
     }
@@ -896,6 +899,31 @@ object TvAuthServer {
                     }
                 }
 
+                // 6b. ListenBrainz Token Page (/listenbrainz)
+                path == "/listenbrainz" && method == "GET" -> {
+                    sendHtmlResponse(output, 200, "OK", getListenBrainzHtml(sessionToken))
+                }
+
+                path == "/listenbrainz" && method == "POST" -> {
+                    val lbToken = parseFormParam(requestBody, "lb_token")?.trim().orEmpty()
+                    if (lbToken.isBlank()) {
+                        sendHtmlResponse(
+                            output,
+                            400,
+                            "Bad Request",
+                            getListenBrainzHtml(sessionToken, error = "Please paste a valid ListenBrainz user token."),
+                        )
+                    } else {
+                        com.music.bitchord.data.settings.AppSettings.setListenBrainzToken(lbToken)
+                        sendHtmlResponse(
+                            output,
+                            200,
+                            "OK",
+                            getListenBrainzHtml(sessionToken, success = "ListenBrainz connected on TV Music+! You can close this tab."),
+                        )
+                    }
+                }
+
                 // 7. Mobile Web Remote Control Page (/remote)
                 path == "/remote" && method == "GET" -> {
                     sendHtmlResponse(output, 200, "OK", getRemoteControlHtml(sessionToken, sameSubnet))
@@ -1512,4 +1540,36 @@ body { background: #08080B; color: #FFF; font-family: -apple-system, sans-serif;
 </html>
 """.trimIndent()
     }
+
+    private fun getListenBrainzHtml(token: String, error: String? = null, success: String? = null): String {
+        val statusBanner = when {
+            !success.isNullOrBlank() -> "<div style=\"padding:12px;border-radius:10px;background:#143622;color:#7ef0a6;margin-bottom:14px;font-size:14px;\">${escapeHtml(success)}</div>"
+            !error.isNullOrBlank() -> "<div style=\"padding:12px;border-radius:10px;background:#3a1619;color:#ff8a93;margin-bottom:14px;font-size:14px;\">${escapeHtml(error)}</div>"
+            else -> ""
+        }
+        return """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TV Music+ · ListenBrainz</title>
+<style>
+body{margin:0;background:#0a0a0c;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;display:flex;justify-content:center;padding:24px;}
+.card{width:100%;max-width:460px;background:#16161a;border:1px solid #2b2b32;border-radius:18px;padding:22px;}
+h1{margin:0 0 8px;font-size:20px;} p{color:#a1a1aa;font-size:14px;line-height:1.45;}
+input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #35353f;background:#0d0d10;color:#fff;font-size:15px;margin:10px 0 14px;}
+button{width:100%;padding:13px;border:0;border-radius:10px;background:#ffffff;color:#000;font-weight:700;font-size:15px;cursor:pointer;}
+a{color:#7cc4ff;}
+</style></head><body><div class="card">
+<h1>Connect ListenBrainz</h1>
+<p>1. Open <a href="https://listenbrainz.org/settings/" target="_blank" rel="noopener">listenbrainz.org/settings</a> on your phone and copy your <b>User Token</b>.<br>2. Paste it below to save it straight to TV Music+.</p>
+$statusBanner
+<form method="POST" action="/listenbrainz">
+<input type="hidden" name="token" value="${escapeHtml(token)}">
+<input type="text" name="lb_token" placeholder="Paste ListenBrainz User Token" autocomplete="off" required>
+<button type="submit">Save to TV</button>
+</form>
+<p style="margin-top:16px;font-size:13px;"><a href="/remote?token=${escapeHtml(token)}">Open Phone Remote instead →</a></p>
+</div>
+<script>if(window.history&&window.history.replaceState){window.history.replaceState({},document.title,'/listenbrainz');}</script>
+</body></html>"""
+    }
+
 }

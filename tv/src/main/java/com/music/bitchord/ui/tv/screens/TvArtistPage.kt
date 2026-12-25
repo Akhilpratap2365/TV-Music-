@@ -136,7 +136,7 @@ internal fun TvArtistContent(
                 item(key = "hero", contentType = "hero") {
                     TvArtistHero(
                         name = page?.title ?: title,
-                        heroUrl = appleArt?.heroUrl ?: (page?.thumbnailUrl ?: artworkUrl).artworkAt(1920),
+                        heroUrl = appleArt?.heroUrl ?: (page?.thumbnailUrl ?: artworkUrl).artworkAt(1080),
                         appleArt = appleArt,
                         stats = listOfNotNull(page?.monthlyListenerCount, page?.subscriberCountText).joinToString(" · "),
                         height = heroHeight,

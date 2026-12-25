@@ -139,62 +139,6 @@ object AppleMusicTvRepository {
         }
     }
 
-    /** Loads Apple Music genres for the Explore grid. */
-    suspend fun loadExplore(): Result<List<MoodGenreSection>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val bearer = developerToken() ?: error("Unable to connect to Apple Music.")
-            val sf = storefront()
-            val url = "$AMP_API/catalog/$sf/genres".toHttpUrl().newBuilder()
-                .addQueryParameter("limit", "40")
-                .build()
-                .toString()
-            val body = ampGet(url, bearer, null) ?: error("Could not load Apple Music genres.")
-            val data = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray ?: JsonArray(emptyList())
-
-            val palette = listOf(
-                0xFFFA2D48L, 0xFF0A84FFL, 0xFFBF5AF2L, 0xFFFF9F0AL,
-                0xFF30D158L, 0xFF64D2FFL, 0xFFFF375FL, 0xFF5E5CE6L,
-            )
-            val items = data.mapIndexedNotNull { idx, el ->
-                val obj = el as? JsonObject ?: return@mapIndexedNotNull null
-                val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapIndexedNotNull null
-                val name = obj["attributes"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull
-                    ?: return@mapIndexedNotNull null
-                if (name.equals("Music", ignoreCase = true)) return@mapIndexedNotNull null
-                MoodGenre(
-                    title = name,
-                    browseId = "am:genre:$id",
-                    params = id,
-                    thumbnailUrl = null,
-                    stripeColor = palette[idx % palette.size],
-                )
-            }
-            listOf(MoodGenreSection(title = "Apple Music Genres", items = items))
-        }
-    }
-
-    /** Loads charts for a chosen Apple Music genre. */
-    suspend fun loadGenreShelves(genreId: String): Result<List<HomeShelf>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val bearer = developerToken() ?: error("Unable to connect to Apple Music.")
-            val sf = storefront()
-            val cleanId = genreId.removePrefix("am:genre:")
-            val url = "$AMP_API/catalog/$sf/charts".toHttpUrl().newBuilder()
-                .addQueryParameter("types", "songs,albums,playlists")
-                .addQueryParameter("genre", cleanId)
-                .addQueryParameter("limit", "20")
-                .build()
-                .toString()
-            val body = ampGet(url, bearer, null) ?: error("Could not load genre charts.")
-            val results = json.parseToJsonElement(body).jsonObject["results"]?.jsonObject
-            buildList {
-                parseChartGroup(results?.get("songs")?.jsonArray, "Top Songs", null)?.let(::add)
-                parseChartGroup(results?.get("albums")?.jsonArray, "Top Albums", BrowseType.ALBUM)?.let(::add)
-                parseChartGroup(results?.get("playlists")?.jsonArray, "Top Playlists", BrowseType.PLAYLIST)?.let(::add)
-            }
-        }
-    }
-
     /** Searches the full Apple Music catalog across songs, albums, artists, and playlists. */
     suspend fun search(query: String, filter: SearchFilter): Result<List<SearchResult>> = withContext(Dispatchers.IO) {
         runCatching {

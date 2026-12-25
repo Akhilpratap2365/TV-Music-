@@ -42,6 +42,9 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -385,6 +388,7 @@ fun TvDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var shown by remember { mutableStateOf(false) }
+    var sawConfirmDown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val progress by animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
@@ -404,6 +408,36 @@ fun TvDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .onPreviewKeyEvent { event ->
+                    val isConfirmKey = when (event.nativeKeyEvent.keyCode) {
+                        android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+                        android.view.KeyEvent.KEYCODE_ENTER,
+                        android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+                        android.view.KeyEvent.KEYCODE_SPACE,
+                        android.view.KeyEvent.KEYCODE_BUTTON_A -> true
+                        else -> false
+                    }
+                    if (!isConfirmKey) return@onPreviewKeyEvent false
+                    when (event.type) {
+                        KeyEventType.KeyDown -> {
+                            if (event.nativeKeyEvent.repeatCount > 0 && !sawConfirmDown) {
+                                true
+                            } else {
+                                if (event.nativeKeyEvent.repeatCount == 0) sawConfirmDown = true
+                                false
+                            }
+                        }
+                        KeyEventType.KeyUp -> {
+                            if (!sawConfirmDown) {
+                                true
+                            } else {
+                                sawConfirmDown = false
+                                false
+                            }
+                        }
+                        else -> false
+                    }
+                }
                 .graphicsLayer { alpha = progress }
                 .background(Color(0xF2111113)),
             contentAlignment = Alignment.Center,

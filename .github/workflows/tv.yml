@@ -142,8 +142,12 @@ jobs:
           set -euo pipefail
           mkdir -p tv-music-plus-release
           shopt -s nullglob
+          arm32=(tv/build/outputs/apk/prod/release/*armeabi-v7a*.apk)
           arm64=(tv/build/outputs/apk/prod/release/*arm64-v8a*.apk)
           universal=(tv/build/outputs/apk/prod/release/*universal*.apk)
+          if [ "${#arm32[@]}" -ge 1 ]; then
+            cp "${arm32[0]}" "tv-music-plus-release/TV-Music+-armeabi-v7a.apk"
+          fi
           if [ "${#arm64[@]}" -ge 1 ]; then
             cp "${arm64[0]}" "tv-music-plus-release/TV-Music+-arm64-v8a.apk"
           fi

@@ -63,7 +63,6 @@ import com.music.bitchord.data.settings.SpeakerConeFinish
 import com.music.bitchord.data.settings.TapeColor
 import com.music.bitchord.data.settings.TvLyricsMode
 import com.music.bitchord.data.settings.TvPlayerStyle
-import com.music.bitchord.data.settings.TvSeekOrientation
 import com.music.bitchord.data.settings.TvSettings
 import com.music.bitchord.data.settings.VinylColorMode
 import com.music.bitchord.data.settings.VinylFinish
@@ -94,7 +93,6 @@ import com.music.bitchord.ui.tv.theme.TvType
 @Composable
 fun TvPlayerLayoutDialog(onDismiss: () -> Unit) {
     val layout by TvSettings.tvPlayerLayout.collectAsState()
-    val seekOrientation by TvSettings.tvSeekOrientation.collectAsState()
     val explicitLyricsMode by TvSettings.tvLyricsMode.collectAsState()
     val lyricsStyle by AppSettings.lyricsStyle.collectAsState()
     val playerStyle by TvSettings.tvPlayerStyle.collectAsState()
@@ -254,23 +252,6 @@ fun TvPlayerLayoutDialog(onDismiss: () -> Unit) {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            item(key = "seek_orientation") {
-                val toggleSeekOrientation: () -> Unit = {
-                    val next = if (seekOrientation == TvSeekOrientation.HORIZONTAL) {
-                        TvSeekOrientation.VERTICAL
-                    } else {
-                        TvSeekOrientation.HORIZONTAL
-                    }
-                    TvSettings.setTvSeekOrientation(next)
-                }
-                TvListRow(
-                    title = "Seek Bar Orientation",
-                    subtitle = "Horizontal uses Left/Right (±10s & hold); Vertical (Down to Up) uses Up/Down (±10s & hold).",
-                    value = seekOrientation.label,
-                    modifier = Modifier.onLeftRightKey(toggleSeekOrientation),
-                    onClick = toggleSeekOrientation,
-                )
-            }
             item(key = "lyrics_display") {
                 TvListRow(
                     title = "Lyrics Display",

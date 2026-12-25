@@ -1219,25 +1219,143 @@ fun TvDiscordDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-fun TvScrobbleDialog(onDismiss: () -> Unit) {
-    val listenBrainzEnabled by AppSettings.listenBrainzEnabled.collectAsState()
-    val listenBrainzToken by AppSettings.listenBrainzToken.collectAsState()
+fun TvPhoneRemoteDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val endpoint by TvAuthServer.endpoint.collectAsState()
+    val remoteUrl = remember(endpoint) {
+        endpoint?.let { ep -> TvAuthServer.buildRemoteUrl(ep.ip, ep.port, ep.pairingToken) }
+    }
+    LaunchedEffect(Unit) {
+        TvAuthServer.ensureStarted(context = context)
+    }
 
     TvDialog(
-        title = "Scrobbling",
-        message = "Connect these on the companion phone app; the TV uses the same accounts.",
+        title = "Phone Remote",
+        message = "Scan with your phone camera (no app needed) on the same Wi-Fi to control playback and search songs.",
+        width = 576.dp,
         onDismissRequest = onDismiss,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            TvListRow(
-                title = "ListenBrainz",
-                value = if (listenBrainzEnabled && listenBrainzToken.isNotBlank()) "Connected" else "Not Connected",
-                enabled = false,
-                onClick = {},
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(164.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (remoteUrl != null) {
+                    TvQrCodeView(content = remoteUrl, size = 148.dp)
+                } else {
+                    TvActivityIndicator(color = Color.Black)
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TvStep(1, "Connect your phone to the same Wi-Fi as this TV.")
+                TvStep(2, "Scan the QR code with your phone camera (opens in Chrome/Safari).")
+                TvStep(3, "Use Play, Pause, Next, Previous, Seek, and Search from your phone.")
+                if (endpoint != null) {
+                    Text(
+                        text = "http://${endpoint!!.ip}:${endpoint!!.port}/remote",
+                        style = TvType.Caption,
+                        color = TvGlass.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        TvDialogButton(text = "OK", onClick = onDismiss, initialFocus = true)
+        Spacer(modifier = Modifier.height(18.dp))
+        TvDialogButton(text = "Done", onClick = onDismiss, initialFocus = true)
+    }
+}
+
+@Composable
+fun TvScrobbleDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val listenBrainzEnabled by AppSettings.listenBrainzEnabled.collectAsState()
+    val listenBrainzToken by AppSettings.listenBrainzToken.collectAsState()
+    val endpoint by TvAuthServer.endpoint.collectAsState()
+    var tokenInput by remember(listenBrainzToken) { mutableStateOf(listenBrainzToken) }
+    val isConnected = listenBrainzToken.isNotBlank()
+    val lbUrl = remember(endpoint) {
+        endpoint?.let { ep -> TvAuthServer.buildListenBrainzUrl(ep.ip, ep.port, ep.pairingToken) }
+    }
+    LaunchedEffect(Unit) {
+        TvAuthServer.ensureStarted(context = context)
+    }
+
+    TvDialog(
+        title = "ListenBrainz",
+        message = "Scan the QR code on your phone to paste your User Token from listenbrainz.org/settings, or enter it below.",
+        width = 576.dp,
+        onDismissRequest = onDismiss,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(136.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (lbUrl != null) {
+                    TvQrCodeView(content = lbUrl, size = 122.dp)
+                } else {
+                    TvActivityIndicator(color = Color.Black)
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TvListRow(
+                    title = "Scrobbling",
+                    value = if (isConnected && listenBrainzEnabled) "On" else if (isConnected) "Paused" else "Not Connected",
+                    enabled = isConnected,
+                    onClick = { AppSettings.setListenBrainzEnabled(!listenBrainzEnabled) },
+                )
+                TvTextField(
+                    value = tokenInput,
+                    onValueChange = { tokenInput = it },
+                    placeholder = "ListenBrainz User Token",
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TvDialogButton(
+                text = "Save Token",
+                initialFocus = true,
+                onClick = {
+                    val trimmed = tokenInput.trim()
+                    if (trimmed.isNotEmpty()) {
+                        AppSettings.setListenBrainzToken(trimmed)
+                    }
+                    onDismiss()
+                },
+            )
+            if (isConnected) {
+                TvDialogButton(
+                    text = "Disconnect",
+                    onClick = {
+                        AppSettings.setListenBrainzToken("")
+                        tokenInput = ""
+                    },
+                )
+            }
+            TvDialogButton(text = "Close", onClick = onDismiss)
+        }
     }
 }
 

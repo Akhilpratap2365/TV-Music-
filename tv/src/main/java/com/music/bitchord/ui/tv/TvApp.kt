@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -106,7 +107,6 @@ import com.music.bitchord.ui.tv.dialogs.TvUpdateDialog
 import com.music.bitchord.ui.tv.display.TvRefreshRateController
 import com.music.bitchord.ui.tv.player.TvNowPlayingScreen
 import com.music.bitchord.ui.tv.screens.TvDetailScreen
-import com.music.bitchord.ui.tv.screens.TvExploreScreen
 import com.music.bitchord.ui.tv.screens.TvHomeScreen
 import com.music.bitchord.ui.tv.screens.TvLibraryScreen
 import com.music.bitchord.ui.tv.screens.TvSearchScreen
@@ -120,7 +120,6 @@ import kotlinx.coroutines.delay
 /** The tabs of the top bar. Now Playing is a tab too, but it opens the player rather than a page. */
 enum class TvDestination(val label: String) {
     HOME("Home"),
-    EXPLORE("Explore"),
     LIBRARY("Library"),
     SEARCH("Search"),
     SETTINGS("Settings"),
@@ -181,24 +180,22 @@ fun TvApp(
         ctx as? Activity
     }
 
-    // Publish an immutable playback snapshot on the UI thread so HTTP worker threads never read Compose state directly.
-    LaunchedEffect(
-        playerState.song,
-        playerState.isPlaying,
-        playerState.position.positionMs,
-        playerState.durationMs,
-    ) {
-        val song = playerState.song
-        TvAuthServer.updatePlaybackStatus(
+    // Publish an immutable playback snapshot without reading positionMs during TvApp composition
+    // (reading positionMs directly in TvApp recomposed the entire TV UI tree every tick, causing jitters).
+    LaunchedEffect(playerState) {
+        snapshotFlow {
+            val song = playerState.song
             TvRemoteStatus(
                 isPlaying = playerState.isPlaying,
                 title = song?.title ?: "No Song Playing",
                 artist = song?.artist ?: "TV Music+",
                 artworkUrl = song?.thumbnailUrl,
-                currentPositionMs = playerState.position.positionMs,
+                currentPositionMs = (playerState.position.positionMs / 1000L) * 1000L,
                 durationMs = playerState.durationMs,
-            ),
-        )
+            )
+        }.collect { snapshot ->
+            TvAuthServer.updatePlaybackStatus(snapshot)
+        }
     }
 
     DisposableEffect(appContext, hostActivity) {
@@ -696,12 +693,6 @@ private fun TvMainShell(
                                 onNavigateToDetail = openDetail,
                                 onNavigateToNowPlaying = openNowPlaying,
                             )
-                            TvDestination.EXPLORE -> TvExploreScreen(
-                                viewModel = viewModel,
-                                mediaController = mediaController,
-                                onNavigateToDetail = openDetail,
-                                onNavigateToNowPlaying = openNowPlaying,
-                            )
                             TvDestination.LIBRARY -> TvLibraryScreen(
                                 viewModel = viewModel,
                                 mediaController = mediaController,
@@ -879,7 +870,7 @@ private fun TvTopBar(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            listOf(TvDestination.HOME, TvDestination.EXPLORE, TvDestination.LIBRARY).forEach { tab ->
+            listOf(TvDestination.HOME, TvDestination.LIBRARY).forEach { tab ->
                 val interaction = remember { MutableInteractionSource() }
                 val focused by interaction.collectIsFocusedAsState()
                 LaunchedEffect(focused) {

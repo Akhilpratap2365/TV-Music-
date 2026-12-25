@@ -379,7 +379,7 @@ private fun TvReleaseHeader(
         val shape = RoundedCornerShape(10.dp)
         TvArtwork(
             url = artworkUrl,
-            px = 1080,
+            px = 640,
             shape = shape,
             modifier = Modifier
                 .size(232.dp)

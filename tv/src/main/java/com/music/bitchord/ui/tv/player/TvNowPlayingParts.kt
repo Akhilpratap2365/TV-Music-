@@ -109,7 +109,6 @@ import com.music.bitchord.sharedui.resources.ic_player_play
 import com.music.bitchord.sharedui.resources.ic_player_previous
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.data.settings.TvPlayerStyle
-import com.music.bitchord.data.settings.TvSeekOrientation
 import com.music.bitchord.ui.player.ArtworkMeshBackdrop
 import com.music.bitchord.ui.player.CanvasArtworkPlayer
 import com.music.bitchord.ui.player.SyncedLyricsPanel
@@ -397,7 +396,7 @@ internal fun TvNowPlayingStage(
                     clip = true
                 },
         ) {
-            TvArtwork(url = song.thumbnailUrl, px = 1280, shape = RectangleShape, modifier = Modifier.fillMaxSize())
+            TvArtwork(url = song.thumbnailUrl, px = 720, shape = RectangleShape, modifier = Modifier.fillMaxSize())
             if (allowCanvas) {
                 canvas?.takeIf { !disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY }?.let {
                     CanvasArtworkPlayer(canvas = it, isPlaying = isPlaying, modifier = Modifier.fillMaxSize())
@@ -915,7 +914,6 @@ internal fun TvTransport(
     position: PlaybackPosition,
     durationMs: Long,
     scrubTarget: Long?,
-    seekOrientation: TvSeekOrientation = TvSeekOrientation.HORIZONTAL,
     isLiked: Boolean,
     canLike: Boolean = true,
     lyricsAvailable: Boolean,
@@ -989,21 +987,19 @@ internal fun TvTransport(
                 )
             }
         }
-        if (seekOrientation == TvSeekOrientation.HORIZONTAL) {
-            Spacer(modifier = Modifier.height(16.dp))
-            TvScrubber(
-                position = position,
-                durationMs = durationMs,
-                isPlaying = isPlaying,
-                isLoading = isLoading,
-                scrubTarget = scrubTarget,
-                focusRequester = scrubberFocus,
-                onScrubHoldStart = onScrubHoldStart,
-                onScrubHoldStop = onScrubHoldStop,
-                onSelect = onSelectOnScrubber,
-                onDown = onOpenUpNext,
-            )
-        }
+        Spacer(modifier = Modifier.height(16.dp))
+        TvScrubber(
+            position = position,
+            durationMs = durationMs,
+            isPlaying = isPlaying,
+            isLoading = isLoading,
+            scrubTarget = scrubTarget,
+            focusRequester = scrubberFocus,
+            onScrubHoldStart = onScrubHoldStart,
+            onScrubHoldStop = onScrubHoldStop,
+            onSelect = onSelectOnScrubber,
+            onDown = onOpenUpNext,
+        )
         AnimatedVisibility(
             visible = upNextOpen,
             enter = expandVertically(tween(300)) + fadeIn(tween(240)),
@@ -1162,135 +1158,6 @@ private fun TvScrubber(
             durationMs = durationMs,
             scrubTarget = scrubTarget,
             isLoading = isLoading,
-        )
-    }
-}
-
-/**
- * Vertical Down-to-Up scrubber for Android TV (43-inch scaled, TvGlass themed).
- * D-pad UP click = +10s forward, D-pad DOWN click = -10s backward, and holding
- * either UP or DOWN continuously scrubs smoothly until released.
- */
-@Composable
-internal fun TvVerticalScrubber(
-    position: PlaybackPosition,
-    durationMs: Long,
-    isPlaying: Boolean,
-    isLoading: Boolean,
-    scrubTarget: Long?,
-    focusRequester: FocusRequester,
-    onScrubHoldStart: (Int) -> Unit,
-    onScrubHoldStop: () -> Unit,
-    onSelect: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    var hadFocus by remember { mutableStateOf(false) }
-    val frame = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(isPlaying) {
-        if (isPlaying) while (true) withFrameNanos { frame.longValue = it }
-    }
-    val thickness by animateDpAsState(if (focused) 7.dp else 5.dp, tween(160), label = "vScrubThickness")
-    val second by remember(position) { derivedStateOf { position.positionMs / 1000L } }
-    val shownMs = scrubTarget ?: (second * 1000L)
-
-    val ringAlpha by animateFloatAsState(if (focused) 0.92f else 0.14f, tween(140), label = "vScrubRing")
-    val pillShape = RoundedCornerShape(18.dp)
-    Column(
-        modifier = modifier
-            .padding(end = 28.dp, bottom = 52.dp)
-            .clip(pillShape)
-            .background(TvGlass.Bar)
-            .border(if (focused) 2.dp else 1.dp, TvGlass.Platter.copy(alpha = ringAlpha), pillShape)
-            .padding(horizontal = 10.dp, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = if (durationMs > 0) "-" + formatClock((durationMs - shownMs).coerceAtLeast(0L)) else "",
-            style = TvType.Caption.copy(fontSize = 11.sp),
-            color = TvGlass.TextSecondary,
-            maxLines = 1,
-        )
-        Box(
-            modifier = Modifier
-                .width(24.dp)
-                .height(210.dp)
-                .focusRequester(focusRequester)
-                .onKeyEvent { event ->
-                    val code = event.nativeKeyEvent.keyCode
-                    if (event.type == KeyEventType.KeyUp) {
-                        if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
-                            onScrubHoldStop()
-                            return@onKeyEvent true
-                        }
-                        return@onKeyEvent false
-                    }
-                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    when (code) {
-                        KeyEvent.KEYCODE_DPAD_UP -> {
-                            if (event.nativeKeyEvent.repeatCount == 0) onScrubHoldStart(+1)
-                            true
-                        }
-                        KeyEvent.KEYCODE_DPAD_DOWN -> {
-                            if (event.nativeKeyEvent.repeatCount == 0) onScrubHoldStart(-1)
-                            true
-                        }
-                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                            onSelect(); true
-                        }
-                        else -> false
-                    }
-                }
-                .onFocusChanged {
-                    if (hadFocus && !it.isFocused) onScrubHoldStop()
-                    hadFocus = it.isFocused
-                }
-                .focusable(interactionSource = interaction)
-                .drawBehind {
-                    val now = frame.longValue
-                    val shown = scrubTarget ?: livePosition(position, isPlaying, now, durationMs)
-                    if (size.height <= 0f) return@drawBehind
-                    val fraction = if (durationMs > 0) (shown.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-                    val w = thickness.toPx()
-                    val left = (size.width - w) / 2f
-                    val radius = CornerRadius(w / 2f)
-                    // Background track
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = if (focused) 0.30f else 0.22f),
-                        topLeft = Offset(left, 0f),
-                        size = Size(w, size.height),
-                        cornerRadius = radius,
-                    )
-                    // Filled bar growing DOWN-TO-UP
-                    val fillHeight = size.height * fraction
-                    val fillTop = size.height - fillHeight
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = if (focused) 1f else 0.88f),
-                        topLeft = Offset(left, fillTop),
-                        size = Size(w, fillHeight),
-                        cornerRadius = radius,
-                    )
-                    if (focused) {
-                        val y = if (size.height > 2f * w) {
-                            fillTop.coerceIn(w, size.height - w)
-                        } else {
-                            size.height / 2f
-                        }
-                        drawCircle(Color.White.copy(alpha = 0.28f), radius = w * 1.85f, center = Offset(size.width / 2f, y))
-                        drawCircle(Color.White, radius = w * 1.15f, center = Offset(size.width / 2f, y))
-                    }
-                },
-        )
-        if (isLoading) {
-            TvActivityIndicator(size = 12.dp)
-        }
-        Text(
-            text = formatClock(shownMs),
-            style = TvType.Caption.copy(fontSize = 11.sp),
-            color = if (scrubTarget != null) TvGlass.TextPrimary else TvGlass.TextSecondary,
-            maxLines = 1,
         )
     }
 }
@@ -1644,7 +1511,7 @@ internal fun TvNothingPlaying(onBrowse: () -> Unit, modifier: Modifier = Modifie
         Text(text = "Not Playing", style = TvType.Title, color = TvGlass.TextPrimary)
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Choose something from Home, Explore or your Library.",
+            text = "Choose something from Home, Search or your Library.",
             style = TvType.Callout,
             color = TvGlass.TextSecondary,
             textAlign = TextAlign.Center,

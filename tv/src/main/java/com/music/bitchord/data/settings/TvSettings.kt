@@ -30,12 +30,6 @@ enum class TvMusicSource(val id: String, val label: String) {
     }
 }
 
-/** Orientation of the Now Playing seek bar and its D-pad ±10s / hold controls. */
-enum class TvSeekOrientation(val label: String) {
-    HORIZONTAL("Horizontal (Left / Right)"),
-    VERTICAL("Vertical (Down to Up)"),
-}
-
 /** Which lyrics presentation is shown on the right side of TV Now Playing. */
 enum class TvLyricsMode(val label: String) {
     /** Classic scrolling synced lyrics. */
@@ -216,7 +210,6 @@ object TvSettings {
     /** UI density/scale multiplier for the TV layout: 0.8 (Small) → 1.0 (Normal) → 1.2 (Large) → 1.4 (XL). */
     val tvUiScale = MutableStateFlow(1.0f)
     val tvMusicSource = MutableStateFlow(TvMusicSource.YOUTUBE_MUSIC)
-    val tvSeekOrientation = MutableStateFlow(TvSeekOrientation.HORIZONTAL)
     val appleMusicUserToken = MutableStateFlow("")
     val appleMusicStorefront = MutableStateFlow("")
 
@@ -287,9 +280,6 @@ object TvSettings {
         }.getOrDefault(SpeakerColorMode.GRAPHITE)
         tvSpeakerMoveWithMusic.value = prefs.getBoolean(KEY_TV_SPEAKER_MOVE_WITH_MUSIC, true)
         tvMusicSource.value = TvMusicSource.fromId(prefs.getString(KEY_TV_MUSIC_SOURCE, null))
-        tvSeekOrientation.value = runCatching {
-            TvSeekOrientation.valueOf(prefs.getString(KEY_TV_SEEK_ORIENTATION, null) ?: TvSeekOrientation.HORIZONTAL.name)
-        }.getOrDefault(TvSeekOrientation.HORIZONTAL)
         appleMusicUserToken.value = prefs.getString(KEY_APPLE_MUSIC_USER_TOKEN, "").orEmpty()
         appleMusicStorefront.value = prefs.getString(KEY_APPLE_MUSIC_STOREFRONT, "").orEmpty()
     }
@@ -490,11 +480,6 @@ object TvSettings {
         return next
     }
 
-    fun setTvSeekOrientation(orientation: TvSeekOrientation) {
-        tvSeekOrientation.value = orientation
-        save { putString(KEY_TV_SEEK_ORIENTATION, orientation.name) }
-    }
-
     fun setAppleMusicAuth(userToken: String, storefront: String = "") {
         val cleanToken = userToken.trim()
         val cleanStorefront = storefront.trim().lowercase()
@@ -669,7 +654,6 @@ object TvSettings {
     private const val KEY_TV_SPEAKER_COLOR_MODE = "tv_speaker_color_mode"
     private const val KEY_TV_SPEAKER_MOVE_WITH_MUSIC = "tv_speaker_move_with_music"
     private const val KEY_TV_MUSIC_SOURCE = "tv_music_source"
-    private const val KEY_TV_SEEK_ORIENTATION = "tv_seek_orientation"
     private const val KEY_APPLE_MUSIC_USER_TOKEN = "tv_apple_music_user_token"
     private const val KEY_APPLE_MUSIC_STOREFRONT = "tv_apple_music_storefront"
 }

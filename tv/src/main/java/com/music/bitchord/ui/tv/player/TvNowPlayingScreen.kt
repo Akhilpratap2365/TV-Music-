@@ -46,7 +46,6 @@ import com.music.bitchord.data.settings.AppMode
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.NowPlayingLayout
 import com.music.bitchord.data.settings.TvLyricsMode
-import com.music.bitchord.data.settings.TvSeekOrientation
 import com.music.bitchord.data.settings.TvSettings
 import com.music.bitchord.data.settings.effectiveTvLyricsMode
 import com.music.bitchord.data.settings.tvPlayerLayoutSummary
@@ -143,7 +142,6 @@ fun TvNowPlayingScreen(
     val autoplayMode by AppSettings.autoplayMode.collectAsState()
     val playerStyle by TvSettings.tvPlayerStyle.collectAsState()
     val playerLayout by TvSettings.tvPlayerLayout.collectAsState()
-    val seekOrientation by TvSettings.tvSeekOrientation.collectAsState()
     val explicitLyricsMode by TvSettings.tvLyricsMode.collectAsState()
     val vinylFullDisc by TvSettings.tvVinylFullDisc.collectAsState()
     val vinylColorMode by TvSettings.tvVinylColorMode.collectAsState()
@@ -296,7 +294,7 @@ fun TvNowPlayingScreen(
     }
     // Focus follows what's on screen: the scrubber when the transport rises,
     // the stage (which takes the remote's presses) when it goes.
-    LaunchedEffect(controlsVisible, seekOrientation) {
+    LaunchedEffect(controlsVisible) {
         delay(60)
         runCatching { if (controlsVisible) scrubberFocus.requestFocus() else stageFocus.requestFocus() }
     }
@@ -504,7 +502,6 @@ fun TvNowPlayingScreen(
                 position = position,
                 durationMs = durationMs,
                 scrubTarget = scrubTarget,
-                seekOrientation = seekOrientation,
                 isLiked = isLiked,
                 canLike = likeTarget != TrackMutationTarget.NONE,
                 lyricsAvailable = hasLyrics,
@@ -557,28 +554,6 @@ fun TvNowPlayingScreen(
                             mediaController?.refreshAutoplayMode()
                         },
                     )
-                },
-            )
-        }
-
-        // Down-to-Up Vertical Scrubber on the right edge when Vertical seek orientation is active.
-        AnimatedVisibility(
-            visible = controlsVisible && seekOrientation == TvSeekOrientation.VERTICAL && !upNextOpen,
-            enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(220)),
-            modifier = Modifier.align(Alignment.CenterEnd),
-        ) {
-            TvVerticalScrubber(
-                position = position,
-                durationMs = durationMs,
-                isPlaying = isPlaying,
-                isLoading = playerState.isLoading,
-                scrubTarget = scrubTarget,
-                focusRequester = scrubberFocus,
-                onScrubHoldStart = startHoldScrub,
-                onScrubHoldStop = stopHoldScrub,
-                onSelect = {
-                    if (scrubTarget != null) commitScrub() else togglePlay()
                 },
             )
         }

@@ -137,7 +137,7 @@ fun TvSetupScreen(
             SetupStep.Preferences -> TvPreferencesStep(onContinue = { step = SetupStep.Done })
             SetupStep.Done -> TvSetupPage(
                 title = "You're All Set",
-                message = "Find music in Home and Explore. Everything you save is in Library.",
+                message = "Find music in Home and Search. Everything you save is in Library.",
                 hero = {
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,

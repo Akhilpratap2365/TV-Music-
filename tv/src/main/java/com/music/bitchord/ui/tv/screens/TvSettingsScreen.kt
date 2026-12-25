@@ -47,7 +47,6 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.ReplayGainMode
 import com.music.bitchord.data.settings.TvLyricsMode
 import com.music.bitchord.data.settings.TvMusicSource
-import com.music.bitchord.data.settings.TvSeekOrientation
 import com.music.bitchord.data.settings.TvSettings
 import com.music.bitchord.data.settings.effectiveTvLyricsMode
 import com.music.bitchord.data.settings.nextTvLyricsStyle
@@ -66,6 +65,7 @@ import com.music.bitchord.ui.tv.dialogs.TvLyricsSourcesDialog
 import com.music.bitchord.ui.tv.dialogs.TvPlayerLayoutDialog
 import com.music.bitchord.ui.tv.dialogs.TvRefreshRateDialog
 import com.music.bitchord.ui.tv.dialogs.TvReplayGainDialog
+import com.music.bitchord.ui.tv.dialogs.TvPhoneRemoteDialog
 import com.music.bitchord.ui.tv.dialogs.TvScrobbleDialog
 import com.music.bitchord.ui.tv.dialogs.buildVersionLabel
 import com.music.bitchord.ui.tv.dialogs.replayGainSummary
@@ -79,7 +79,7 @@ import com.music.bitchord.ui.tv.theme.TvGlass
 import com.music.bitchord.ui.tv.theme.TvType
 
 // Discord Rich Presence is hidden on TV for now; TvDiscordDialog is kept for when it returns.
-private enum class SettingsSheet { Theme, RefreshRate, Equalizer, ReplayGain, PlayerLayout, Scrobbling, LyricsSources, Update, About }
+private enum class SettingsSheet { Theme, RefreshRate, Equalizer, ReplayGain, PlayerLayout, PhoneRemote, Scrobbling, LyricsSources, Update, About }
 
 private const val DefaultBlurb = "Personal Edition — playback, sound and display preferences for TV Music+ on this TV."
 
@@ -102,7 +102,6 @@ fun TvSettingsScreen(
     val account by viewModel.account.collectAsState()
     val musicSource by TvSettings.tvMusicSource.collectAsState()
     val appleToken by TvSettings.appleMusicUserToken.collectAsState()
-    val seekOrientation by TvSettings.tvSeekOrientation.collectAsState()
 
     val automix by AppSettings.smartFadeEnabled.collectAsState()
     val crossfade by AppSettings.crossfadeSeconds.collectAsState()
@@ -334,21 +333,6 @@ fun TvSettingsScreen(
                 )
             }
             item {
-                TvListRow(
-                    title = "Seek Bar Orientation",
-                    value = seekOrientation.label,
-                    onFocused = { blurb = "Horizontal uses Left/Right (±10s & hold). Vertical (Down to Up) uses Up/Down (±10s & hold)." },
-                    onClick = {
-                        val next = if (seekOrientation == TvSeekOrientation.HORIZONTAL) {
-                            TvSeekOrientation.VERTICAL
-                        } else {
-                            TvSeekOrientation.HORIZONTAL
-                        }
-                        TvSettings.setTvSeekOrientation(next)
-                    },
-                )
-            }
-            item {
                 val effectiveLyrics = effectiveTvLyricsMode(playerLayout, explicitLyricsMode)
                 TvListRow(
                     title = "Lyrics Display",
@@ -494,8 +478,16 @@ fun TvSettingsScreen(
             item { TvListHeader("Connections") }
             item {
                 TvListRow(
-                    title = "Scrobbling",
-                    onFocused = { blurb = "ListenBrainz." },
+                    title = "Phone Remote (Pair Phone)",
+                    value = "QR Code",
+                    onFocused = { blurb = "Scan a QR code with your phone camera (no app needed) to control playback and search on this TV." },
+                    onClick = { sheet = SettingsSheet.PhoneRemote },
+                )
+            }
+            item {
+                TvListRow(
+                    title = "ListenBrainz",
+                    onFocused = { blurb = "Connect your ListenBrainz account directly with a User Token or phone QR code." },
                     onClick = { sheet = SettingsSheet.Scrobbling },
                 )
             }
@@ -536,6 +528,7 @@ fun TvSettingsScreen(
         SettingsSheet.Equalizer -> TvEqualizerDialog(onDismiss = { sheet = null })
         SettingsSheet.ReplayGain -> TvReplayGainDialog(onDismiss = { sheet = null })
         SettingsSheet.PlayerLayout -> TvPlayerLayoutDialog(onDismiss = { sheet = null })
+        SettingsSheet.PhoneRemote -> TvPhoneRemoteDialog(onDismiss = { sheet = null })
         SettingsSheet.Scrobbling -> TvScrobbleDialog(onDismiss = { sheet = null })
         SettingsSheet.LyricsSources -> TvLyricsSourcesDialog(onDismiss = { sheet = null })
         SettingsSheet.Update -> update?.let { TvUpdateDialog(update = it, onDismiss = { sheet = null }) }
