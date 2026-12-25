@@ -97,7 +97,7 @@ jobs:
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -dname "CN=TV Music+, O=TV Music+, C=IN"
+              -dname "CN=TV Music Plus, O=TV Music Plus, C=IN"
           fi
 
       - name: Compile TV Prod Debug APK
