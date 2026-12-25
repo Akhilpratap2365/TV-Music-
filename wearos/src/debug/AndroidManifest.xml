@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: the screen gallery, opened over adb. See DesignPreviewActivity. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="com.music.bitchord.wear.preview.DesignPreviewActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.music.bitchord.wear.preview"
+            android:theme="@style/Theme.BitChordWear" />
+    </application>
+</manifest>
