@@ -91,7 +91,7 @@ fun TvDetailScreen(
     val scope = rememberCoroutineScope()
     var menuSong by remember { mutableStateOf<Song?>(null) }
 
-    val reopen = {
+    val reopen: () -> Unit = {
         if (isApple) {
             appleReloadTick++
         } else {
@@ -113,9 +113,9 @@ fun TvDetailScreen(
             }
             applePage = AppleMusicTvRepository.loadDetail(
                 browseId = browseId,
-                initialTitle = initialTitle,
-                initialSubtitle = initialSubtitle,
-                initialThumbnailUrl = initialThumbnailUrl,
+                fallbackTitle = initialTitle,
+                fallbackSubtitle = initialSubtitle,
+                fallbackThumbnail = initialThumbnailUrl,
                 type = type,
             ).fold(
                 onSuccess = { it },

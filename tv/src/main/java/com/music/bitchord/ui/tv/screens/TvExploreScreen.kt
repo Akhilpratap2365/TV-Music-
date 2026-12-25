@@ -129,7 +129,7 @@ private fun TvAppleExploreContent(
     LaunchedEffect(genre, genreReloadTick) {
         if (genre != null) {
             genreShelves = UiState.Loading
-            genreShelves = AppleMusicTvRepository.loadGenreShelves(genre.params).fold(
+            genreShelves = AppleMusicTvRepository.loadGenreShelves(genre.params.orEmpty()).fold(
                 onSuccess = { UiState.Success(it) },
                 onFailure = { UiState.Error(it.message ?: "Unable to load ${genre.title}.") },
             )

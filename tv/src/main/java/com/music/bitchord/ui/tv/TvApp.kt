@@ -183,12 +183,12 @@ fun TvApp(
 
     // Publish an immutable playback snapshot on the UI thread so HTTP worker threads never read Compose state directly.
     LaunchedEffect(
-        playerState.currentSong,
+        playerState.song,
         playerState.isPlaying,
         playerState.position.positionMs,
         playerState.durationMs,
     ) {
-        val song = playerState.currentSong
+        val song = playerState.song
         TvAuthServer.updatePlaybackStatus(
             TvRemoteStatus(
                 isPlaying = playerState.isPlaying,

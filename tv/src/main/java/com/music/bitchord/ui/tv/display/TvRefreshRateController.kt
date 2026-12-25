@@ -178,32 +178,6 @@ object TvRefreshRateController {
                 lp.preferredRefreshRate = targetRateHz
             }
 
-            // Standard public API on Android 14+ (API 34+): set min/max display refresh bounds directly
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                val (minR, maxR) = when (pref) {
-                    TvRefreshRatePreference.MEMC_72 -> {
-                        val maxCap = clampRate(72.0f, caps)
-                        val minCap = if (highMotion) clampRate(60.0f, caps) else clampRate(24.0f, caps)
-                        minCap.coerceAtMost(maxCap) to maxCap
-                    }
-                    TvRefreshRatePreference.ULTRA_120 -> {
-                        val cap = if (caps.is120HzSupported) clampRate(120.0f, caps) else clampRate(60.0f, caps)
-                        cap to cap
-                    }
-                    TvRefreshRatePreference.SMOOTH_60 -> {
-                        val cap = clampRate(60.0f, caps)
-                        cap to cap
-                    }
-                    TvRefreshRatePreference.SYSTEM_AUTO -> 0.0f to 0.0f
-                }
-                runCatching {
-                    lp.preferredMinDisplayRefreshRate = minR
-                    lp.preferredMaxDisplayRefreshRate = maxR
-                }.onFailure {
-                    Log.w(TAG, "Display refresh rate bounds unavailable on this device", it)
-                }
-            }
-
             window.attributes = lp
             Log.d(TAG, "Applied display settings: mode=$targetModeId, rate=${targetRateHz}Hz, pref=$pref, highMotion=$highMotion")
         } catch (e: Exception) {

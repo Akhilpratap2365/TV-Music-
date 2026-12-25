@@ -19,7 +19,6 @@ class TvStartup : Initializer<Unit> {
         TvSettings.init(context)
         // Enforce dark/AMOLED-only mode and online streaming on TV Music+.
         runCatching {
-            AppSettings.init(context)
             if (AppSettings.themeMode.value != ThemeMode.DARK && AppSettings.themeMode.value != ThemeMode.AMOLED) {
                 AppSettings.setThemeMode(ThemeMode.DARK)
             }
