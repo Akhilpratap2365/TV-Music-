@@ -20,6 +20,10 @@ import com.music.bitchord.ui.theme.BitChordTheme
 import com.music.bitchord.ui.tv.TvApp
 import com.music.bitchord.ui.tv.display.TvRefreshRateController
 import com.music.bitchord.ui.tv.theme.BitChordTvTheme
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 
 /**
  * Dedicated TV Activity for Android TV, Google TV, and Fire TV devices.
@@ -39,6 +43,14 @@ class TvActivity : ComponentActivity() {
             if (resources.configuration.isScreenWideColorGamut) {
                 window.colorMode = ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
             }
+        }
+
+        // Request POST_NOTIFICATIONS on Android 13/14+ (Google TV 5.0) so Media3's foreground
+        // media notification and Quick Settings "Now Playing" card are not suppressed by the OS.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
         }
 
         // Attach TV Refresh Rate and Native 4K Display Controller (idempotent)

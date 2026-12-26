@@ -2019,18 +2019,27 @@ class PlaybackService : MediaLibraryService() {
      * to go is skipped and only the plain shade notification survives. Same
      * reason the notification itself was previously un-tappable.
      */
-    private fun sessionActivity(): PendingIntent = PendingIntent.getActivity(
-        this,
-        0,
-        Intent(this, MainActivity::class.java)
+    private fun sessionActivity(): PendingIntent {
+        val launchIntent = if (isLeanbackTv) {
+            packageManager.getLeanbackLaunchIntentForPackage(packageName)
+                ?: packageManager.getLaunchIntentForPackage(packageName)
+        } else {
+            null
+        } ?: Intent(this, MainActivity::class.java)
             .setAction(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
-            // MainActivity is singleTask, so this resumes the existing task
-            // rather than stacking a second copy of the UI.
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .putExtra(PlayerDeepLink.EXTRA_OPEN_PLAYER, true),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
+
+        launchIntent
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(PlayerDeepLink.EXTRA_OPEN_PLAYER, true)
+
+        return PendingIntent.getActivity(
+            this,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
 
     /**
      * The track whose item this service is about to replace under it, so that

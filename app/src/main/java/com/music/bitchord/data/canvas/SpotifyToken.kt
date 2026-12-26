@@ -155,7 +155,7 @@ object SpotifyToken {
                         },
                         onPathfinder = { body ->
                             payloads.add(body)
-                            if (body.contains(""sectionContainer"") && !homeReady.isCompleted) {
+                            if (body.contains("\"sectionContainer\"") && !homeReady.isCompleted) {
                                 homeReady.complete(true)
                             }
                         },
@@ -228,7 +228,7 @@ object SpotifyToken {
         @JavascriptInterface
         fun onPathfinderPayload(payload: String?) {
             if (payload.isNullOrBlank() || !isAllowedSpotifyWebUrl(pageUrl())) return
-            if (payload.contains(""sectionContainer"") || payload.contains(""recentlyPlayed"") || payload.contains(""home"")) {
+            if (payload.contains("\"sectionContainer\"") || payload.contains("\"recentlyPlayed\"") || payload.contains("\"home\"")) {
                 onPathfinder(payload)
             }
         }
