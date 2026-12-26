@@ -4038,6 +4038,7 @@ object AppSettings {
     private const val KEY_DOLBY_ATMOS = "dolby_atmos"
     private const val KEY_FORCE_DOLBY_ATMOS = "force_dolby_atmos"
     private const val KEY_ATMOS_FOLDED_MIGRATED = "dolby_atmos_folded_v1"
+    private const val KEY_ATMOS_DEFAULT_ON_V2 = "dolby_atmos_default_on_v2"
     private const val KEY_DIRECT_SOURCE_STREAM = "direct_source_stream"
     private const val KEY_SEAMLESS_QUALITY_UPGRADE = "seamless_quality_upgrade"
     private const val KEY_SPATIAL_AUDIO = "spatial_audio"

@@ -104,13 +104,13 @@ object SpotifyTvRepository {
             // 2. Recently Played
             val recentSongs = runCatching { fetchRecentlyPlayed(bearer, clientToken, 20) }.getOrDefault(emptyList())
             if (recentSongs.isNotEmpty()) {
-                shelves.add(HomeShelf("Recently Played", recentSongs.map { ShelfItem.Track(it) }))
+                shelves.add(HomeShelf("Recently Played", recentSongs.map { it.toShelfItem() }))
             }
 
             // 3. Your Top Tracks
             val topTracks = runCatching { fetchTopTracks(bearer, clientToken, 20) }.getOrDefault(emptyList())
             if (topTracks.isNotEmpty()) {
-                shelves.add(HomeShelf("Your Top Tracks", topTracks.map { ShelfItem.Track(it) }))
+                shelves.add(HomeShelf("Your Top Tracks", topTracks.map { it.toShelfItem() }))
             }
 
             // 4. Personalized Suggestions (Recommendations seeded from top / recent tracks, or related artists fallback)
@@ -121,7 +121,7 @@ object SpotifyTvRepository {
             val suggestions = runCatching { fetchSuggestedTracks(bearer, clientToken, seedTrackIds) }
                 .getOrDefault(emptyList())
             if (suggestions.isNotEmpty()) {
-                shelves.add(HomeShelf("Suggested For You", suggestions.map { ShelfItem.Track(it) }))
+                shelves.add(HomeShelf("Suggested For You", suggestions.map { it.toShelfItem() }))
             }
 
             // 5. Your Top Artists
@@ -290,7 +290,7 @@ object SpotifyTvRepository {
                     val artist = joinArtists(obj["artists"]?.jsonArray).ifBlank { fallbackSubtitle }
                     val art = largestImageUrl(obj["images"]?.jsonArray) ?: fallbackThumbnail
                     val tracks = obj["tracks"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
-                        .mapNotNull { parseTrackObject(it as? JsonObject, fallbackArtwork = art, fallbackAlbum = title) }
+                        .mapNotNull { parseTrackObject(it as? JsonObject, fallbackArtwork = art) }
                     DetailPage(
                         browseId = browseId,
                         title = title,
@@ -322,7 +322,7 @@ object SpotifyTvRepository {
                     )
                     val albums = albumsBody?.let { b ->
                         json.parseToJsonElement(b).jsonObject["items"]?.jsonArray.orEmpty()
-                            .mapNotNull { parseAlbumBrowse(it as? JsonObject)?.let { item -> ShelfItem.Browse(item) } }
+                            .mapNotNull { parseAlbumBrowse(it as? JsonObject)?.toShelfItem() }
                     }.orEmpty()
                     val sections = if (albums.isNotEmpty()) listOf(HomeShelf("Albums", albums)) else emptyList()
 
@@ -403,14 +403,12 @@ object SpotifyTvRepository {
         val playlists = SpotifyLibrary.playlists()
         if (playlists.isEmpty()) return null
         val items = playlists.map { pl ->
-            ShelfItem.Browse(
-                BrowseItem(
-                    browseId = "sp:playlist:${pl.id}",
-                    title = pl.name,
-                    subtitle = pl.owner ?: if (pl.id == SpotifyLibrary.LIKED_ID) "Spotify" else "Playlist",
-                    thumbnailUrl = pl.imageUrl,
-                    type = BrowseType.PLAYLIST,
-                ),
+            ShelfItem(
+                title = pl.name,
+                subtitle = pl.owner ?: if (pl.id == SpotifyLibrary.LIKED_ID) "Spotify" else "Playlist",
+                thumbnailUrl = pl.imageUrl,
+                videoId = null,
+                browseId = "sp:playlist:${pl.id}",
             )
         }
         return HomeShelf("Your Playlists", items)
@@ -463,7 +461,7 @@ object SpotifyTvRepository {
         val body = spotifyGet("$SPOTIFY_API/me/top/artists?limit=20&time_range=short_term", bearer, clientToken)
             ?: return null
         val items = json.parseToJsonElement(body).jsonObject["items"]?.jsonArray.orEmpty()
-            .mapNotNull { parseArtistBrowse(it as? JsonObject)?.let { b -> ShelfItem.Browse(b) } }
+            .mapNotNull { parseArtistBrowse(it as? JsonObject)?.toShelfItem() }
         return if (items.isNotEmpty()) HomeShelf("Your Top Artists", items) else null
     }
 
@@ -472,7 +470,7 @@ object SpotifyTvRepository {
         val body = spotifyGet("$SPOTIFY_API/browse/new-releases?limit=20&country=$market", bearer, clientToken)
             ?: return null
         val items = json.parseToJsonElement(body).jsonObject["albums"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
-            .mapNotNull { parseAlbumBrowse(it as? JsonObject)?.let { b -> ShelfItem.Browse(b) } }
+            .mapNotNull { parseAlbumBrowse(it as? JsonObject)?.toShelfItem() }
         return if (items.isNotEmpty()) HomeShelf("New Releases", items) else null
     }
 
@@ -481,7 +479,7 @@ object SpotifyTvRepository {
         val items = json.parseToJsonElement(body).jsonObject["items"]?.jsonArray.orEmpty()
             .mapNotNull { entry ->
                 val albumObj = (entry as? JsonObject)?.get("album") as? JsonObject
-                parseAlbumBrowse(albumObj)?.let { b -> ShelfItem.Browse(b) }
+                parseAlbumBrowse(albumObj)?.toShelfItem()
             }
         return if (items.isNotEmpty()) HomeShelf("Albums", items) else null
     }
@@ -489,7 +487,7 @@ object SpotifyTvRepository {
     private suspend fun fetchFollowedArtistsShelf(bearer: String, clientToken: String?): HomeShelf? {
         val body = spotifyGet("$SPOTIFY_API/me/following?type=artist&limit=30", bearer, clientToken) ?: return null
         val items = json.parseToJsonElement(body).jsonObject["artists"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
-            .mapNotNull { parseArtistBrowse(it as? JsonObject)?.let { b -> ShelfItem.Browse(b) } }
+            .mapNotNull { parseArtistBrowse(it as? JsonObject)?.toShelfItem() }
         return if (items.isNotEmpty()) HomeShelf("Artists", items) else null
     }
 
@@ -531,11 +529,26 @@ object SpotifyTvRepository {
         })
     }
 
+    private fun Song.toShelfItem(): ShelfItem = ShelfItem(
+        title = title,
+        subtitle = artist,
+        thumbnailUrl = thumbnailUrl,
+        videoId = videoId,
+        browseId = null,
+    )
+
+    private fun BrowseItem.toShelfItem(): ShelfItem = ShelfItem(
+        title = title,
+        subtitle = subtitle,
+        thumbnailUrl = thumbnailUrl,
+        videoId = null,
+        browseId = browseId,
+    )
+
     private fun SpotifyTrack.toSong(): Song = Song(
         videoId = "sp:track:$id",
         title = title,
         artist = artist,
-        album = album,
         thumbnailUrl = imageUrl,
         durationText = formatDurationMs(durationMs.toLong()),
     )
@@ -543,21 +556,18 @@ object SpotifyTvRepository {
     private fun parseTrackObject(
         obj: JsonObject?,
         fallbackArtwork: String? = null,
-        fallbackAlbum: String? = null,
     ): Song? {
         obj ?: return null
         val id = obj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
         val name = obj["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
         val artist = joinArtists(obj["artists"]?.jsonArray).ifBlank { "Unknown Artist" }
         val albumObj = obj["album"] as? JsonObject
-        val albumName = albumObj?.get("name")?.jsonPrimitive?.contentOrNull ?: fallbackAlbum
         val art = largestImageUrl(albumObj?.get("images")?.jsonArray) ?: fallbackArtwork
         val durMs = obj["duration_ms"]?.jsonPrimitive?.longOrNull ?: 0L
         return Song(
             videoId = "sp:track:$id",
             title = name,
             artist = artist,
-            album = albumName,
             thumbnailUrl = art,
             durationText = formatDurationMs(durMs),
         )
