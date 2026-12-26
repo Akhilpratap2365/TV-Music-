@@ -170,6 +170,18 @@ fun TvApp(
         TvRefreshRateController.setHighMotionScene(isNowPlayingOpen)
     }
 
+    // Track every song that actually plays (including auto-advanced queue tracks, not just the first clicked track)
+    // in the active music source's persistent Recently Played list.
+    val activeMusicSource by TvSettings.tvMusicSource.collectAsState()
+    LaunchedEffect(playerState.song?.videoId, activeMusicSource) {
+        val currentSong = playerState.song ?: return@LaunchedEffect
+        when (activeMusicSource) {
+            TvMusicSource.SPOTIFY -> SpotifyTvRepository.recordPlayed(currentSong)
+            TvMusicSource.APPLE_MUSIC -> AppleMusicTvRepository.recordPlayed(currentSong)
+            TvMusicSource.YOUTUBE_MUSIC -> Unit
+        }
+    }
+
     // Auto-sync Apple Music playlists & favorites every time TV Music+ is opened or resumed.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {

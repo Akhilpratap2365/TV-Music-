@@ -64,6 +64,9 @@ import java.io.PrintWriter
 import java.net.ServerSocket
 import java.net.URLDecoder
 import java.util.concurrent.atomic.AtomicBoolean
+import android.os.Message
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 private enum class AppleSignInMode { Menu, WebOnTv, PhoneQr }
 
@@ -100,6 +103,44 @@ fun TvAppleMusicSignInDialog(
     when (mode) {
         AppleSignInMode.WebOnTv -> {
             var loadProgress by remember { mutableIntStateOf(0) }
+            var activeWebView by remember { mutableStateOf<WebView?>(null) }
+            val capturedOnce = remember { AtomicBoolean(false) }
+
+            // Poll Apple Music cookies & localStorage every 1.5s while the WebView is open
+            // so media-user-token is captured the moment Apple ID sign-in finishes.
+            LaunchedEffect(Unit) {
+                val cm = CookieManager.getInstance()
+                while (isActive) {
+                    delay(1_500L)
+                    cm.flush()
+                    val cookies = listOf(
+                        "https://music.apple.com",
+                        "https://amp-api.music.apple.com",
+                        "https://apple.com",
+                    ).joinToString(";") { cm.getCookie(it).orEmpty() }
+                    val captured = Regex("""(?:^|;\s*)media-user-token=([^;]+)""").find(cookies)
+                        ?.groupValues?.getOrNull(1)?.trim()
+                    if (!captured.isNullOrBlank() && capturedOnce.compareAndSet(false, true)) {
+                        activeWebView?.visibility = View.GONE
+                        TvSettings.setAppleMusicAuth(captured, storefrontCode)
+                        AppleMusicTvRepository.requestSync()
+                        onDismiss()
+                        break
+                    }
+                    activeWebView?.evaluateJavascript(
+                        "(function(){try{return localStorage.getItem('music.ampwebplay.media-user-token')||'';}catch(e){return '';}})()",
+                    ) { raw ->
+                        val cleaned = raw?.trim()?.trim('"')?.takeIf { it.length > 20 && it != "null" }
+                        if (!cleaned.isNullOrBlank() && capturedOnce.compareAndSet(false, true)) {
+                            activeWebView?.visibility = View.GONE
+                            TvSettings.setAppleMusicAuth(cleaned, storefrontCode)
+                            AppleMusicTvRepository.requestSync()
+                            onDismiss()
+                        }
+                    }
+                }
+            }
+
             Dialog(
                 onDismissRequest = { mode = AppleSignInMode.Menu },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -167,6 +208,8 @@ fun TvAppleMusicSignInDialog(
                                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                                 settings.useWideViewPort = true
                                 settings.loadWithOverviewMode = true
+                                settings.javaScriptCanOpenWindowsAutomatically = true
+                                settings.setSupportMultipleWindows(true)
                                 val baseUa = settings.userAgentString.orEmpty()
                                 settings.userAgentString = baseUa
                                     .replace("; wv", "")
@@ -180,9 +223,8 @@ fun TvAppleMusicSignInDialog(
                                 cm.setAcceptCookie(true)
                                 cm.setAcceptThirdPartyCookies(this, true)
 
-                                var capturedOnce = false
                                 fun tryCaptureAppleToken(view: WebView?) {
-                                    if (capturedOnce) return
+                                    if (capturedOnce.get()) return
                                     cm.flush()
                                     val cookies = listOf(
                                         "https://music.apple.com",
@@ -190,8 +232,7 @@ fun TvAppleMusicSignInDialog(
                                     ).joinToString(";") { cm.getCookie(it).orEmpty() }
                                     val match = Regex("""(?:^|;\s*)media-user-token=([^;]+)""").find(cookies)
                                     val captured = match?.groupValues?.getOrNull(1)?.trim()
-                                    if (!captured.isNullOrBlank()) {
-                                        capturedOnce = true
+                                    if (!captured.isNullOrBlank() && capturedOnce.compareAndSet(false, true)) {
                                         view?.visibility = View.GONE
                                         TvSettings.setAppleMusicAuth(captured, storefrontCode)
                                         AppleMusicTvRepository.requestSync()
@@ -203,6 +244,35 @@ fun TvAppleMusicSignInDialog(
                                 webChromeClient = object : WebChromeClient() {
                                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                         loadProgress = newProgress
+                                    }
+
+                                    override fun onCreateWindow(
+                                        view: WebView?,
+                                        isDialog: Boolean,
+                                        isUserGesture: Boolean,
+                                        resultMsg: Message?,
+                                    ): Boolean {
+                                        val parent = view ?: return false
+                                        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                                        val popup = WebView(parent.context).apply {
+                                            webViewClient = object : WebViewClient() {
+                                                override fun shouldOverrideUrlLoading(
+                                                    popupView: WebView,
+                                                    request: WebResourceRequest,
+                                                ): Boolean {
+                                                    val u = request.url
+                                                    val host = u?.host?.lowercase().orEmpty()
+                                                    if (u?.scheme == "https" && allowedSuffixes.any { host == it || host.endsWith(".$it") }) {
+                                                        parent.loadUrl(u.toString())
+                                                    }
+                                                    popupView.destroy()
+                                                    return true
+                                                }
+                                            }
+                                        }
+                                        transport.webView = popup
+                                        resultMsg.sendToTarget()
+                                        return true
                                     }
                                 }
                                 webViewClient = object : WebViewClient() {
@@ -236,6 +306,7 @@ fun TvAppleMusicSignInDialog(
                                         tryCaptureAppleToken(view)
                                     }
                                 }
+                                activeWebView = this
                                 loadUrl("https://music.apple.com/login")
                                 requestFocus()
                             }

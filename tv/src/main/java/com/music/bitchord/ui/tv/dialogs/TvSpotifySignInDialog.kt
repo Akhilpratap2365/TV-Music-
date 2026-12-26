@@ -59,6 +59,11 @@ import com.music.bitchord.ui.tv.components.TvListRow
 import com.music.bitchord.ui.tv.components.tvInitialFocus
 import com.music.bitchord.ui.tv.theme.TvGlass
 import com.music.bitchord.ui.tv.theme.TvType
+import android.os.Message
+import com.music.bitchord.auth.clearSpotifyWebSession
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import java.util.concurrent.atomic.AtomicBoolean
 
 private enum class SpotifySignInMode { Menu, WebOnTv, PhoneQr }
 
@@ -67,11 +72,18 @@ private const val SPOTIFY_LOGIN_URL =
 
 private val SPOTIFY_LOGIN_HOST_SUFFIXES = listOf(
     "spotify.com",
+    "spotifycdn.com",
     "scdn.co",
     "google.com",
     "gstatic.com",
+    "googleusercontent.com",
+    "googleapis.com",
+    "recaptcha.net",
+    "challenges.cloudflare.com",
     "facebook.com",
+    "fbcdn.net",
     "apple.com",
+    "icloud.com",
 )
 
 private fun isAllowedSpotifyLoginHost(uri: Uri?): Boolean {
@@ -108,6 +120,35 @@ fun TvSpotifySignInDialog(
     when (mode) {
         SpotifySignInMode.WebOnTv -> {
             var loadProgress by remember { mutableIntStateOf(0) }
+            var activeWebView by remember { mutableStateOf<WebView?>(null) }
+            val capturedOnce = remember { AtomicBoolean(false) }
+
+            // Poll Spotify cookies every 1.5s while the WebView is open so sp_dc is captured
+            // the instant login succeeds (even before open.spotify.com finishes redirecting).
+            LaunchedEffect(Unit) {
+                val cm = CookieManager.getInstance()
+                while (isActive) {
+                    delay(1_500L)
+                    cm.flush()
+                    val cookies = listOf(
+                        "https://open.spotify.com",
+                        "https://accounts.spotify.com",
+                        "https://www.spotify.com",
+                        "https://spotify.com",
+                    ).joinToString(";") { cm.getCookie(it).orEmpty() }
+                    val captured = Regex("""(?:^|;\s*)sp_dc=([^;]+)""").find(cookies)
+                        ?.groupValues?.getOrNull(1)?.trim()
+                    if (!captured.isNullOrBlank() && capturedOnce.compareAndSet(false, true)) {
+                        activeWebView?.visibility = View.GONE
+                        AppSettings.setSpotifySpdcToken(captured)
+                        SpotifyToken.invalidate()
+                        SpotifyTvRepository.requestSync()
+                        onDismiss()
+                        break
+                    }
+                }
+            }
+
             Dialog(
                 onDismissRequest = { mode = SpotifySignInMode.Menu },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -139,10 +180,19 @@ fun TvSpotifySignInDialog(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        TvDialogButton(
-                            text = "Back",
-                            onClick = { mode = SpotifySignInMode.Menu },
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TvDialogButton(
+                                text = "Reset",
+                                onClick = {
+                                    clearSpotifyWebSession()
+                                    activeWebView?.loadUrl(SPOTIFY_LOGIN_URL)
+                                },
+                            )
+                            TvDialogButton(
+                                text = "Back",
+                                onClick = { mode = SpotifySignInMode.Menu },
+                            )
+                        }
                     }
 
                     if (loadProgress in 1..99) {
@@ -175,15 +225,16 @@ fun TvSpotifySignInDialog(
                                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                                 settings.useWideViewPort = true
                                 settings.loadWithOverviewMode = true
+                                settings.javaScriptCanOpenWindowsAutomatically = true
+                                settings.setSupportMultipleWindows(true)
                                 settings.userAgentString = cleanSpotifyWebUserAgent(settings.userAgentString)
 
                                 val cm = CookieManager.getInstance()
                                 cm.setAcceptCookie(true)
                                 cm.setAcceptThirdPartyCookies(this, true)
 
-                                var capturedOnce = false
                                 fun tryCaptureSpdc(view: WebView?) {
-                                    if (capturedOnce) return
+                                    if (capturedOnce.get()) return
                                     cm.flush()
                                     val cookies = listOf(
                                         "https://open.spotify.com",
@@ -192,8 +243,7 @@ fun TvSpotifySignInDialog(
                                     ).joinToString(";") { cm.getCookie(it).orEmpty() }
                                     val match = Regex("""(?:^|;\s*)sp_dc=([^;]+)""").find(cookies)
                                     val captured = match?.groupValues?.getOrNull(1)?.trim()
-                                    if (!captured.isNullOrBlank()) {
-                                        capturedOnce = true
+                                    if (!captured.isNullOrBlank() && capturedOnce.compareAndSet(false, true)) {
                                         view?.visibility = View.GONE
                                         AppSettings.setSpotifySpdcToken(captured)
                                         SpotifyToken.invalidate()
@@ -206,6 +256,33 @@ fun TvSpotifySignInDialog(
                                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                         loadProgress = newProgress
                                     }
+
+                                    override fun onCreateWindow(
+                                        view: WebView?,
+                                        isDialog: Boolean,
+                                        isUserGesture: Boolean,
+                                        resultMsg: Message?,
+                                    ): Boolean {
+                                        val parent = view ?: return false
+                                        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                                        val popup = WebView(parent.context).apply {
+                                            webViewClient = object : WebViewClient() {
+                                                override fun shouldOverrideUrlLoading(
+                                                    popupView: WebView,
+                                                    request: WebResourceRequest,
+                                                ): Boolean {
+                                                    if (isAllowedSpotifyLoginHost(request.url)) {
+                                                        parent.loadUrl(request.url.toString())
+                                                    }
+                                                    popupView.destroy()
+                                                    return true
+                                                }
+                                            }
+                                        }
+                                        transport.webView = popup
+                                        resultMsg.sendToTarget()
+                                        return true
+                                    }
                                 }
 
                                 webViewClient = object : WebViewClient() {
@@ -216,17 +293,13 @@ fun TvSpotifySignInDialog(
 
                                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                         super.onPageStarted(view, url, favicon)
-                                        if (url?.startsWith("https://open.spotify.com") == true) {
-                                            tryCaptureSpdc(view)
-                                        }
+                                        tryCaptureSpdc(view)
                                     }
 
                                     override fun onPageFinished(view: WebView?, url: String?) {
                                         super.onPageFinished(view, url)
                                         loadProgress = 100
-                                        if (url?.startsWith("https://open.spotify.com") == true) {
-                                            tryCaptureSpdc(view)
-                                        }
+                                        tryCaptureSpdc(view)
                                     }
 
                                     override fun doUpdateVisitedHistory(
@@ -235,12 +308,11 @@ fun TvSpotifySignInDialog(
                                         isReload: Boolean,
                                     ) {
                                         super.doUpdateVisitedHistory(view, url, isReload)
-                                        if (url?.startsWith("https://open.spotify.com") == true) {
-                                            tryCaptureSpdc(view)
-                                        }
+                                        tryCaptureSpdc(view)
                                     }
                                 }
 
+                                activeWebView = this
                                 loadUrl(SPOTIFY_LOGIN_URL)
                                 requestFocus()
                             }
@@ -373,6 +445,7 @@ fun TvSpotifySignInDialog(
                             title = "Sign Out of Spotify",
                             onClick = {
                                 AppSettings.setSpotifySpdcToken("")
+                                clearSpotifyWebSession()
                                 SpotifyToken.invalidate()
                                 onDismiss()
                             },

@@ -48,6 +48,7 @@ import java.io.IOException
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.serialization.json.intOrNull
 
 /**
  * Full Spotify Catalog & User Library client for TV Music+.
@@ -148,6 +149,10 @@ object SpotifyTvRepository {
             if (!isSignedIn) {
                 return@runCatching emptyList()
             }
+            // Harvest live open.spotify.com Pathfinder Home shelves first (also refreshes bearer token!).
+            val homePayloads = runCatching { SpotifyToken.harvestHomePayloads() }.getOrDefault(emptyList())
+            val parsedHome = parsePathfinderHomePayloads(homePayloads)
+
             val bearer = SpotifyToken.accessToken()
                 ?: error("Spotify session expired. Please sign in to Spotify again in Settings.")
             val clientToken = SpotifyToken.clientToken()
@@ -161,7 +166,7 @@ object SpotifyTvRepository {
                     }.getOrDefault(emptyList())
                 }
                 val remoteRecentDeferred = async {
-                    runCatching { fetchRecentlyPlayed(bearer, clientToken, 20) }.getOrDefault(emptyList())
+                    runCatching { fetchRecentlyPlayed(bearer, clientToken, 30) }.getOrDefault(emptyList())
                 }
                 val topTracksDeferred = async {
                     runCatching { fetchTopTracks(bearer, clientToken, 20) }.getOrDefault(emptyList())
@@ -184,7 +189,7 @@ object SpotifyTvRepository {
                 val savedAlbumsShelf = savedAlbumsDeferred.await()
                 val newReleasesShelf = newReleasesDeferred.await()
 
-                val mergedRecent = mergeRecentlyPlayed(localRecent, remoteRecent)
+                val mergedRecent = mergeRecentlyPlayed(localRecent, parsedHome.recentTracks + remoteRecent)
 
                 // Pull tracks from the user's first custom playlist for "Jump Back In"
                 val firstCustomPlaylist = playlists.firstOrNull { it.id != SpotifyLibrary.LIKED_ID }
@@ -271,6 +276,28 @@ object SpotifyTvRepository {
                 // 9. New Releases
                 if (newReleasesShelf != null && newReleasesShelf.items.isNotEmpty()) {
                     shelves.add(newReleasesShelf)
+                }
+
+                // 10. ALL live personalized & editorial shelves from open.spotify.com Home
+                // (Popular radio, Popular albums and singles, Popular artists, Top artists & tracks of 2026,
+                //  Made For You, Your top mixes, Recommended stations, Charts, Jump back in, etc.)
+                val existingTitles = shelves.map { it.title.trim().lowercase(Locale.ROOT) }.toHashSet()
+                parsedHome.shelves.forEach { shelf ->
+                    val norm = shelf.title.trim().lowercase(Locale.ROOT)
+                    if (norm == "recently played" && existingTitles.contains("recently played")) {
+                        // Merge any non-track items (recent playlists/albums/artists) from Spotify's Recently Played shelf
+                        val idx = shelves.indexOfFirst { it.title.equals("Recently Played", ignoreCase = true) }
+                        if (idx >= 0) {
+                            val current = shelves[idx]
+                            val seenKeys = current.items.map { "${it.videoId}|${it.browseId}|${it.title.lowercase(Locale.ROOT)}" }.toHashSet()
+                            val extra = shelf.items.filter { seenKeys.add("${it.videoId}|${it.browseId}|${it.title.lowercase(Locale.ROOT)}") }
+                            if (extra.isNotEmpty()) {
+                                shelves[idx] = current.copy(items = current.items + extra)
+                            }
+                        }
+                    } else if (shelf.items.isNotEmpty() && existingTitles.add(norm)) {
+                        shelves.add(shelf)
+                    }
                 }
 
                 if (shelves.isEmpty()) error("No Spotify shelves available right now. Try syncing again.")
@@ -389,8 +416,11 @@ object SpotifyTvRepository {
             if (!isSignedIn) return@runCatching local
             val bearer = SpotifyToken.accessToken() ?: return@runCatching local
             val clientToken = SpotifyToken.clientToken()
+            val pfRecent = runCatching {
+                parsePathfinderHomePayloads(SpotifyToken.harvestHomePayloads()).recentTracks
+            }.getOrDefault(emptyList())
             val remote = runCatching { fetchRecentlyPlayed(bearer, clientToken, 30) }.getOrDefault(emptyList())
-            mergeRecentlyPlayed(local, remote)
+            mergeRecentlyPlayed(local, pfRecent + remote)
         }.onFailure { if (it is CancellationException) throw it }
     }
 
@@ -458,21 +488,42 @@ object SpotifyTvRepository {
                 browseId.startsWith("sp:album:") -> {
                     val id = browseId.removePrefix("sp:album:")
                     val body = spotifyGet("$SPOTIFY_API/albums/$id?market=$market", bearer, clientToken)
-                        ?: error("Could not load Spotify album.")
-                    val obj = json.parseToJsonElement(body).jsonObject
-                    val title = obj["name"]?.jsonPrimitive?.contentOrNull ?: fallbackTitle
-                    val artist = joinArtists(obj["artists"]?.jsonArray).ifBlank { fallbackSubtitle }
-                    val art = largestImageUrl(obj["images"]?.jsonArray) ?: fallbackThumbnail
-                    val tracks = obj["tracks"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
-                        .mapNotNull { parseTrackObject(it as? JsonObject, fallbackArtwork = art) }
-                    DetailPage(
-                        browseId = browseId,
-                        title = title,
-                        subtitle = artist,
-                        thumbnailUrl = art,
-                        songs = UiState.Success(tracks),
-                        type = BrowseType.ALBUM,
-                    )
+                    if (!body.isNullOrBlank()) {
+                        val obj = json.parseToJsonElement(body).jsonObject
+                        val title = obj["name"]?.jsonPrimitive?.contentOrNull ?: fallbackTitle
+                        val artist = joinArtists(obj["artists"]?.jsonArray).ifBlank { fallbackSubtitle }
+                        val art = largestImageUrl(obj["images"]?.jsonArray) ?: fallbackThumbnail
+                        val tracks = obj["tracks"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
+                            .mapNotNull { parseTrackObject(it as? JsonObject, fallbackArtwork = art) }
+                        DetailPage(
+                            browseId = browseId,
+                            title = title,
+                            subtitle = artist,
+                            thumbnailUrl = art,
+                            songs = UiState.Success(tracks),
+                            type = BrowseType.ALBUM,
+                        )
+                    } else {
+                        val query = "$fallbackTitle $fallbackSubtitle".trim()
+                        val fallbackTracks = YtMusicRepository.search(query, SearchFilter.SONGS)
+                            .getOrDefault(emptyList())
+                            .mapNotNull {
+                                when (it) {
+                                    is SearchResult.TopTrack -> it.song
+                                    is SearchResult.Track -> it.song
+                                    else -> null
+                                }
+                            }
+                            .take(25)
+                        DetailPage(
+                            browseId = browseId,
+                            title = fallbackTitle,
+                            subtitle = fallbackSubtitle,
+                            thumbnailUrl = fallbackThumbnail,
+                            songs = UiState.Success(fallbackTracks),
+                            type = BrowseType.ALBUM,
+                        )
+                    }
                 }
 
                 browseId.startsWith("sp:artist:") -> {
@@ -483,10 +534,22 @@ object SpotifyTvRepository {
                     val art = largestImageUrl(artistObj?.get("images")?.jsonArray) ?: fallbackThumbnail
 
                     val topBody = spotifyGet("$SPOTIFY_API/artists/$id/top-tracks?market=$market", bearer, clientToken)
-                    val topSongs = topBody?.let { b ->
+                    var topSongs = topBody?.let { b ->
                         json.parseToJsonElement(b).jsonObject["tracks"]?.jsonArray.orEmpty()
                             .mapNotNull { parseTrackObject(it as? JsonObject) }
                     }.orEmpty()
+                    if (topSongs.isEmpty() && title.isNotBlank()) {
+                        topSongs = YtMusicRepository.search("$title top songs", SearchFilter.SONGS)
+                            .getOrDefault(emptyList())
+                            .mapNotNull {
+                                when (it) {
+                                    is SearchResult.TopTrack -> it.song
+                                    is SearchResult.Track -> it.song
+                                    else -> null
+                                }
+                            }
+                            .take(25)
+                    }
 
                     val albumsBody = spotifyGet(
                         "$SPOTIFY_API/artists/$id/albums?include_groups=album,single&limit=20&market=$market",
@@ -575,6 +638,157 @@ object SpotifyTvRepository {
             thumbnailUrl = song.thumbnailUrl ?: best.thumbnailUrl,
             durationText = song.durationText ?: best.durationText,
         )
+    }
+
+
+    private data class ParsedPathfinderHome(
+        val shelves: List<HomeShelf>,
+        val recentTracks: List<Song>,
+    )
+
+    private fun parsePathfinderHomePayloads(payloads: List<String>): ParsedPathfinderHome {
+        if (payloads.isEmpty()) return ParsedPathfinderHome(emptyList(), emptyList())
+        val shelves = mutableListOf<HomeShelf>()
+        val recentTracks = mutableListOf<Song>()
+        val seenShelfTitles = HashSet<String>()
+
+        for (raw in payloads) {
+            runCatching {
+                val root = json.parseToJsonElement(raw).jsonObject
+                val data = root["data"]?.jsonObject ?: return@runCatching
+                val sections = data["home"]?.jsonObject
+                    ?.get("sectionContainer")?.jsonObject
+                    ?.get("sections")?.jsonObject
+                    ?.get("items")?.jsonArray
+                    ?: return@runCatching
+
+                for (secEl in sections) {
+                    val secObj = secEl as? JsonObject ?: continue
+                    val secData = secObj["data"]?.jsonObject
+                    val title = secData?.get("title")?.jsonObject?.get("transformedLabel")?.jsonPrimitive?.contentOrNull
+                        ?: secData?.get("title")?.jsonObject?.get("text")?.jsonPrimitive?.contentOrNull
+                        ?: secData?.get("headerText")?.jsonPrimitive?.contentOrNull
+                        ?: continue
+                    val cleanTitle = title.trim()
+                    if (cleanTitle.isBlank()) continue
+                    val sectionItems = secObj["sectionItems"]?.jsonObject?.get("items")?.jsonArray ?: continue
+                    val isRecentSection = cleanTitle.contains("recent", ignoreCase = true)
+
+                    val shelfItems = mutableListOf<ShelfItem>()
+                    val seenCardKeys = HashSet<String>()
+                    for (itemEl in sectionItems) {
+                        val itemObj = itemEl as? JsonObject ?: continue
+                        val content = itemObj["content"]?.jsonObject ?: continue
+                        val inner = content["data"]?.jsonObject ?: continue
+                        val parsed = parsePathfinderCard(inner, isRecentSection, recentTracks) ?: continue
+                        val cardKey = "${parsed.videoId}|${parsed.browseId}|${parsed.title}"
+                        if (seenCardKeys.add(cardKey)) {
+                            shelfItems.add(parsed)
+                        }
+                    }
+                    if (shelfItems.isNotEmpty() && seenShelfTitles.add(cleanTitle.lowercase(Locale.ROOT))) {
+                        shelves.add(HomeShelf(cleanTitle, shelfItems))
+                    }
+                }
+            }
+        }
+        return ParsedPathfinderHome(shelves = shelves, recentTracks = recentTracks)
+    }
+
+    private fun parsePathfinderCard(
+        inner: JsonObject,
+        collectRecentTrack: Boolean,
+        recentTracksOut: MutableList<Song>,
+    ): ShelfItem? {
+        val typeName = inner["__typename"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val uri = inner["uri"]?.jsonPrimitive?.contentOrNull.orEmpty()
+
+        fun firstSourceUrl(imagesContainer: JsonObject?): String? {
+            val sources = imagesContainer?.get("sources")?.jsonArray ?: return null
+            return sources.mapNotNull { it as? JsonObject }
+                .maxByOrNull { it["width"]?.jsonPrimitive?.intOrNull ?: 0 }
+                ?.get("url")?.jsonPrimitive?.contentOrNull
+        }
+
+        fun firstImageFromItems(imagesObj: JsonObject?): String? {
+            val items = imagesObj?.get("items")?.jsonArray ?: return null
+            for (el in items) {
+                val url = firstSourceUrl(el as? JsonObject)
+                if (!url.isNullOrBlank()) return url
+            }
+            return null
+        }
+
+        return when {
+            typeName.contains("Playlist", ignoreCase = true) || uri.startsWith("spotify:playlist:") -> {
+                val id = uri.substringAfter("spotify:playlist:", "").takeIf { it.isNotBlank() } ?: return null
+                val name = inner["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+                val desc = inner["description"]?.jsonPrimitive?.contentOrNull?.replace(Regex("<[^>]*>"), "")?.trim()
+                val owner = inner["ownerV2"]?.jsonObject?.get("data")?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull
+                val img = firstImageFromItems(inner["images"]?.jsonObject)
+                ShelfItem(
+                    title = name,
+                    subtitle = owner?.takeIf { it.isNotBlank() } ?: desc?.takeIf { it.isNotBlank() } ?: "Spotify",
+                    thumbnailUrl = img,
+                    videoId = null,
+                    browseId = "sp:playlist:$id",
+                )
+            }
+
+            typeName.contains("Album", ignoreCase = true) || uri.startsWith("spotify:album:") -> {
+                val id = uri.substringAfter("spotify:album:", "").takeIf { it.isNotBlank() } ?: return null
+                val name = inner["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+                val artists = inner["artists"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
+                    .mapNotNull { (it as? JsonObject)?.get("profile")?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull }
+                    .joinToString(", ")
+                val img = firstSourceUrl(inner["coverArt"]?.jsonObject)
+                ShelfItem(
+                    title = name,
+                    subtitle = artists.ifBlank { "Album" },
+                    thumbnailUrl = img,
+                    videoId = null,
+                    browseId = "sp:album:$id",
+                )
+            }
+
+            typeName.contains("Artist", ignoreCase = true) || uri.startsWith("spotify:artist:") -> {
+                val id = uri.substringAfter("spotify:artist:", "").takeIf { it.isNotBlank() } ?: return null
+                val name = inner["profile"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: inner["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: return null
+                val img = firstSourceUrl(inner["visuals"]?.jsonObject?.get("avatarImage")?.jsonObject)
+                ShelfItem(
+                    title = name,
+                    subtitle = "Artist",
+                    thumbnailUrl = img,
+                    videoId = null,
+                    browseId = "sp:artist:$id",
+                )
+            }
+
+            typeName.contains("Track", ignoreCase = true) || uri.startsWith("spotify:track:") -> {
+                val id = uri.substringAfter("spotify:track:", "").takeIf { it.isNotBlank() } ?: return null
+                val name = inner["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+                val artists = inner["artists"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
+                    .mapNotNull { (it as? JsonObject)?.get("profile")?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull }
+                    .joinToString(", ")
+                val albumObj = inner["albumOfTrack"]?.jsonObject
+                val img = firstSourceUrl(albumObj?.get("coverArt")?.jsonObject)
+                val song = Song(
+                    videoId = "sp:track:$id",
+                    title = name,
+                    artist = artists.ifBlank { "Spotify" },
+                    thumbnailUrl = img,
+                    durationText = null,
+                )
+                if (collectRecentTrack) {
+                    recentTracksOut.add(song)
+                }
+                song.toShelfItem()
+            }
+
+            else -> null
+        }
     }
 
     // ── Private helpers ────────────────────────────────────────────────────────

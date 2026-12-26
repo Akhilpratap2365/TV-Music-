@@ -167,7 +167,13 @@ object AppleMusicTvRepository {
                     if (userToken != null) runCatching { fetchUserPlaylistsShelf(bearer, userToken) }.getOrNull() else null
                 }
                 val remoteRecentDef = async {
-                    if (userToken != null) runCatching { fetchRecentlyPlayedSongs(bearer, userToken, 20) }.getOrDefault(emptyList()) else emptyList()
+                    if (userToken != null) runCatching { fetchRecentlyPlayedSongs(bearer, userToken, 30) }.getOrDefault(emptyList()) else emptyList()
+                }
+                val heavyRotationDef = async {
+                    if (userToken != null) runCatching { fetchHeavyRotationShelf(bearer, userToken) }.getOrNull() else null
+                }
+                val recentContainersDef = async {
+                    if (userToken != null) runCatching { fetchRecentlyPlayedContainersShelf(bearer, userToken) }.getOrNull() else null
                 }
                 val recsDef = async {
                     if (userToken != null) runCatching { fetchRecommendationsShelves(bearer, userToken) }.getOrDefault(emptyList()) else emptyList()
@@ -186,6 +192,8 @@ object AppleMusicTvRepository {
 
                 val playlistsShelf = playlistsDef.await()
                 val remoteRecent = remoteRecentDef.await()
+                val heavyRotationShelf = heavyRotationDef.await()
+                val recentContainersShelf = recentContainersDef.await()
                 val recsShelves = recsDef.await()
                 val savedAlbumsShelf = albumsDef.await()
                 val chartsBody = chartsDef.await()
@@ -204,6 +212,12 @@ object AppleMusicTvRepository {
                 }
                 if (mergedRecent.isNotEmpty()) {
                     shelves.add(HomeShelf(title = "Recently Played", items = mergedRecent.map { it.toShelfItem() }))
+                }
+                if (recentContainersShelf != null && recentContainersShelf.items.isNotEmpty()) {
+                    shelves.add(recentContainersShelf)
+                }
+                if (heavyRotationShelf != null && heavyRotationShelf.items.isNotEmpty()) {
+                    shelves.add(heavyRotationShelf)
                 }
                 if (favSongs.isNotEmpty()) {
                     shelves.add(HomeShelf(title = "Favorite Songs", items = favSongs.take(25).map { it.toShelfItem() }))
@@ -584,8 +598,41 @@ object AppleMusicTvRepository {
         return data.mapNotNull { parseSong(it as? JsonObject) }
     }
 
+    private suspend fun fetchHeavyRotationShelf(bearer: String, userToken: String): HomeShelf? {
+        val body = ampGet("$AMP_API/me/history/heavy-rotation?limit=20", bearer, userToken) ?: return null
+        val data = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray ?: return null
+        val items = data.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val rawType = obj["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            when {
+                rawType.contains("song") -> parseSong(obj)?.toShelfItem()
+                rawType.contains("playlist") -> parseShelfItem(obj, BrowseType.PLAYLIST, rawType.startsWith("library"))
+                rawType.contains("album") -> parseShelfItem(obj, BrowseType.ALBUM, rawType.startsWith("library"))
+                rawType.contains("artist") -> parseShelfItem(obj, BrowseType.ARTIST, rawType.startsWith("library"))
+                else -> null
+            }
+        }
+        return if (items.isNotEmpty()) HomeShelf(title = "Heavy Rotation", items = items) else null
+    }
+
+    private suspend fun fetchRecentlyPlayedContainersShelf(bearer: String, userToken: String): HomeShelf? {
+        val body = ampGet("$AMP_API/me/recent/played?limit=20", bearer, userToken) ?: return null
+        val data = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray ?: return null
+        val items = data.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val rawType = obj["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            when {
+                rawType.contains("playlist") -> parseShelfItem(obj, BrowseType.PLAYLIST, rawType.startsWith("library"))
+                rawType.contains("album") -> parseShelfItem(obj, BrowseType.ALBUM, rawType.startsWith("library"))
+                rawType.contains("artist") -> parseShelfItem(obj, BrowseType.ARTIST, rawType.startsWith("library"))
+                else -> null
+            }
+        }
+        return if (items.isNotEmpty()) HomeShelf(title = "Recently Played Albums & Playlists", items = items) else null
+    }
+
     private suspend fun fetchRecommendationsShelves(bearer: String, userToken: String): List<HomeShelf> {
-        val body = ampGet("$AMP_API/me/recommendations?limit=12", bearer, userToken) ?: return emptyList()
+        val body = ampGet("$AMP_API/me/recommendations?limit=20", bearer, userToken) ?: return emptyList()
         val data = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray ?: return emptyList()
         return data.mapNotNull { el ->
             val obj = el as? JsonObject ?: return@mapNotNull null

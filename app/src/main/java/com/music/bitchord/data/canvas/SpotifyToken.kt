@@ -29,6 +29,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.Base64
 import com.music.bitchord.data.web.QuietWebChromeClient
+import kotlinx.coroutines.delay
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The bearer token behind Spotify's own web player, minted from the
@@ -71,6 +73,11 @@ object SpotifyToken {
     @Volatile private var cachedClientToken: String? = null
     @Volatile private var clientTokenExpiresAtMs = 0L
 
+    @Volatile private var cachedHomePayloads: List<String> = emptyList()
+    @Volatile private var homePayloadsFetchedAtMs = 0L
+    private const val HOME_CACHE_TTL_MS = 10 * 60_000L
+    private const val HOME_HARVEST_TIMEOUT_MS = 18_000L
+
     private data class SessionInfo(val clientVersion: String, val deviceId: String)
     private data class HarvestedToken(val token: String, val expiresAt: Long, val clientId: String?)
 
@@ -84,7 +91,202 @@ object SpotifyToken {
         cachedClientId = null
         cachedClientToken = null
         clientTokenExpiresAtMs = 0L
+        cachedHomePayloads = emptyList()
+        homePayloadsFetchedAtMs = 0L
     }
+
+    /**
+     * Captures the live authenticated Pathfinder GraphQL responses (`home`,
+     * `recentlyPlayed`, etc.) that `open.spotify.com` itself fetches using the
+     * listener's `sp_dc` cookie. Never breaks on Pathfinder hash rotations and
+     * also refreshes [cachedAccessToken] in the same WebView pass.
+     */
+    suspend fun harvestHomePayloads(forceRefresh: Boolean = false): List<String> {
+        val cookie = AppSettings.spotifySpdcToken.value
+        if (cookie.isBlank()) return emptyList()
+
+        val now = System.currentTimeMillis()
+        if (!forceRefresh && cachedHomePayloads.isNotEmpty() && now - homePayloadsFetchedAtMs < HOME_CACHE_TTL_MS) {
+            return cachedHomePayloads
+        }
+
+        return harvestMutex.withLock {
+            val stillNow = System.currentTimeMillis()
+            if (!forceRefresh && cachedHomePayloads.isNotEmpty() && stillNow - homePayloadsFetchedAtMs < HOME_CACHE_TTL_MS) {
+                return@withLock cachedHomePayloads
+            }
+            val context = appContext ?: return@withLock cachedHomePayloads
+            val harvested = withContext(Dispatchers.Main) { harvestHomeViaWebView(context, cookie) }
+            if (harvested.isNotEmpty()) {
+                cachedHomePayloads = harvested
+                homePayloadsFetchedAtMs = System.currentTimeMillis()
+                Log.d(TAG, "harvested ${harvested.size} Spotify home/recent Pathfinder payload(s)")
+            }
+            cachedHomePayloads
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private suspend fun harvestHomeViaWebView(context: Context, cookie: String): List<String> {
+        val homeReady = CompletableDeferred<Boolean>()
+        val payloads = CopyOnWriteArrayList<String>()
+
+        val cookieManager = CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setCookie("https://open.spotify.com/", "sp_dc=$cookie; Domain=.spotify.com; Path=/; Secure")
+            setCookie("https://accounts.spotify.com/", "sp_dc=$cookie; Domain=.spotify.com; Path=/; Secure")
+            flush()
+        }
+
+        val pageUrl = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        var webView: WebView? = null
+        return try {
+            webView = WebView(context).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.userAgentString = CANVAS_UA
+                cookieManager.setAcceptThirdPartyCookies(this, true)
+                addJavascriptInterface(
+                    HomeHarvestBridge(
+                        onToken = { harvested ->
+                            cachedAccessToken = harvested.token
+                            accessTokenExpiresAtMs = harvested.expiresAt
+                            harvested.clientId?.let { cachedClientId = it }
+                        },
+                        onPathfinder = { body ->
+                            payloads.add(body)
+                            if (body.contains(""sectionContainer"") && !homeReady.isCompleted) {
+                                homeReady.complete(true)
+                            }
+                        },
+                        pageUrl = { pageUrl.get() },
+                    ),
+                    HOME_BRIDGE_NAME,
+                )
+                webChromeClient = QuietWebChromeClient()
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
+                        !isAllowedSpotifyWebUrl(url)
+
+                    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                        super.onPageStarted(view, url, favicon)
+                        pageUrl.set(url)
+                        view.evaluateJavascript(HOME_HOOK_SCRIPT, null)
+                    }
+
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        super.onPageFinished(view, url)
+                        pageUrl.set(url)
+                        view.evaluateJavascript(HOME_HOOK_SCRIPT, null)
+                    }
+                }
+                loadUrl("https://open.spotify.com/")
+            }
+
+            val gotHome = withTimeoutOrNull(HOME_HARVEST_TIMEOUT_MS) { homeReady.await() } == true
+            if (gotHome) {
+                // Brief grace window for secondary home/recently-played GraphQL responses to land.
+                delay(1_200L)
+            }
+            payloads.toList()
+        } catch (e: Exception) {
+            Log.w(TAG, "home harvest threw: ${e.message}")
+            payloads.toList()
+        } finally {
+            runCatching {
+                webView?.removeJavascriptInterface(HOME_BRIDGE_NAME)
+                webView?.stopLoading()
+                webView?.destroy()
+            }
+        }
+    }
+
+    private const val HOME_BRIDGE_NAME = "BitChordSpotifyHomeBridge"
+
+    private class HomeHarvestBridge(
+        private val onToken: (HarvestedToken) -> Unit,
+        private val onPathfinder: (String) -> Unit,
+        private val pageUrl: () -> String?,
+    ) {
+        @JavascriptInterface
+        fun onTokenPayload(payload: String?) {
+            if (payload.isNullOrBlank() || !isAllowedSpotifyWebUrl(pageUrl())) return
+            runCatching {
+                val root = json.parseToJsonElement(payload).jsonObject
+                val token = root["accessToken"]?.jsonPrimitive?.contentOrNull
+                val anonymous = root["isAnonymous"]?.jsonPrimitive?.contentOrNull
+                    ?.toBooleanStrictOrNull() ?: false
+                if (token.isNullOrBlank() || anonymous) return
+                val expiresAt = root["accessTokenExpirationTimestampMs"]?.jsonPrimitive?.contentOrNull
+                    ?.toLongOrNull()?.takeIf { it > System.currentTimeMillis() }
+                    ?: (System.currentTimeMillis() + DEFAULT_TOKEN_LIFETIME_MS)
+                val clientId = root["clientId"]?.jsonPrimitive?.contentOrNull
+                onToken(HarvestedToken(token, expiresAt, clientId))
+            }
+        }
+
+        @JavascriptInterface
+        fun onPathfinderPayload(payload: String?) {
+            if (payload.isNullOrBlank() || !isAllowedSpotifyWebUrl(pageUrl())) return
+            if (payload.contains(""sectionContainer"") || payload.contains(""recentlyPlayed"") || payload.contains(""home"")) {
+                onPathfinder(payload)
+            }
+        }
+    }
+
+    private val HOME_HOOK_SCRIPT = """
+        (function () {
+          if (window.__bitchordHomeHook) return;
+          window.__bitchordHomeHook = true;
+          var reportToken = function (body) {
+            try { $HOME_BRIDGE_NAME.onTokenPayload(body); } catch (e) {}
+          };
+          var reportPf = function (body) {
+            try { $HOME_BRIDGE_NAME.onPathfinderPayload(body); } catch (e) {}
+          };
+          var isToken = function (u) {
+            try { return String(u).indexOf('/api/token') !== -1; } catch (e) { return false; }
+          };
+          var isPf = function (u) {
+            try { return String(u).indexOf('pathfinder') !== -1; } catch (e) { return false; }
+          };
+          var origFetch = window.fetch;
+          if (origFetch) {
+            window.fetch = function (input, init) {
+              var url = (input && input.url) ? input.url : input;
+              var result = origFetch.apply(this, arguments);
+              if (isToken(url) || isPf(url)) {
+                try {
+                  result.then(function (res) {
+                    res.clone().text().then(function (txt) {
+                      if (isToken(url)) reportToken(txt);
+                      if (isPf(url)) reportPf(txt);
+                    }).catch(function () {});
+                  }).catch(function () {});
+                } catch (e) {}
+              }
+              return result;
+            };
+          }
+          var origOpen = XMLHttpRequest.prototype.open;
+          XMLHttpRequest.prototype.open = function (method, url) {
+            this.__bitchordHomeUrl = url;
+            return origOpen.apply(this, arguments);
+          };
+          var origSend = XMLHttpRequest.prototype.send;
+          XMLHttpRequest.prototype.send = function () {
+            var xhr = this;
+            try {
+              xhr.addEventListener('load', function () {
+                var u = xhr.__bitchordHomeUrl;
+                if (isToken(u)) { try { reportToken(xhr.responseText); } catch (e) {} }
+                if (isPf(u)) { try { reportPf(xhr.responseText); } catch (e) {} }
+              });
+            } catch (e) {}
+            return origSend.apply(this, arguments);
+          };
+        })();
+    """.trimIndent()
 
     /**
      * The current bearer token, or null when there is no cookie to mint one
