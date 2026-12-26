@@ -216,6 +216,7 @@ object TvSettings {
     val tvMusicSource = MutableStateFlow(TvMusicSource.YOUTUBE_MUSIC)
     val appleMusicUserToken = MutableStateFlow("")
     val appleMusicStorefront = MutableStateFlow("")
+    val spotifyRecentJson = MutableStateFlow("")
 
     fun init(preferences: SharedPreferences) {
         prefs = preferences
@@ -287,6 +288,7 @@ object TvSettings {
         tvMusicSource.value = TvMusicSource.fromId(prefs.getString(KEY_TV_MUSIC_SOURCE, null))
         appleMusicUserToken.value = prefs.getString(KEY_APPLE_MUSIC_USER_TOKEN, "").orEmpty()
         appleMusicStorefront.value = prefs.getString(KEY_APPLE_MUSIC_STOREFRONT, "").orEmpty()
+        spotifyRecentJson.value = prefs.getString(KEY_SPOTIFY_RECENT_JSON, "").orEmpty()
     }
 
     fun init(context: Context) {
@@ -670,5 +672,11 @@ object TvSettings {
     private const val KEY_TV_SPEAKER_MOVE_WITH_MUSIC = "tv_speaker_move_with_music"
     private const val KEY_TV_MUSIC_SOURCE = "tv_music_source"
     private const val KEY_APPLE_MUSIC_USER_TOKEN = "tv_apple_music_user_token"
+    fun setSpotifyRecentJson(raw: String) {
+        spotifyRecentJson.value = raw
+        save { putString(KEY_SPOTIFY_RECENT_JSON, raw) }
+    }
+
     private const val KEY_APPLE_MUSIC_STOREFRONT = "tv_apple_music_storefront"
+    private const val KEY_SPOTIFY_RECENT_JSON = "tv_spotify_recent_json"
 }

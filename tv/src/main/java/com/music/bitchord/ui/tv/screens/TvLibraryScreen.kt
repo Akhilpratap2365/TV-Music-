@@ -95,6 +95,7 @@ fun TvLibraryScreen(
     var appleReloadTick by remember { mutableIntStateOf(0) }
 
     val spotifySyncEpoch by SpotifyTvRepository.syncEpoch.collectAsState()
+    val spotifyLocalRecent by SpotifyTvRepository.localRecentlyPlayed.collectAsState()
     var spotifyLibraryState by remember { mutableStateOf<UiState<LibraryPage>>(UiState.Loading) }
     var spotifyRecentState by remember { mutableStateOf<UiState<List<Song>>>(UiState.Loading) }
     var spotifyReloadTick by remember { mutableIntStateOf(0) }
@@ -266,7 +267,19 @@ fun TvLibraryScreen(
                             }
                         }
                     } else if (isSpotify) {
-                        when (val state = spotifyRecentState) {
+                        val effectiveSpotifyRecent = remember(spotifyRecentState, spotifyLocalRecent) {
+                            when (val s = spotifyRecentState) {
+                                is UiState.Success -> UiState.Success(
+                                    SpotifyTvRepository.mergeRecentlyPlayed(spotifyLocalRecent, s.data),
+                                )
+                                else -> if (spotifyLocalRecent.isNotEmpty()) {
+                                    UiState.Success(spotifyLocalRecent)
+                                } else {
+                                    s
+                                }
+                            }
+                        }
+                        when (val state = effectiveSpotifyRecent) {
                             UiState.Loading -> TvPaneLoading()
                             is UiState.Error -> TvErrorState(message = state.message, onRetry = { spotifyReloadTick++ })
                             is UiState.Success -> if (state.data.isEmpty()) {

@@ -1271,13 +1271,15 @@ internal fun matchingTvNerdStats(
 private fun TvQualityLine(songVideoId: String, showStats: Boolean, modifier: Modifier = Modifier) {
     val snapshot by NerdStats.current.collectAsState()
     val stats = matchingTvNerdStats(snapshot, songVideoId) ?: return
+    val activeMusicSource by TvSettings.tvMusicSource.collectAsState()
     val label = when {
         stats.isDolbyAtmos -> "Dolby Atmos"
         stats.isHiRes -> "Hi-Res Lossless"
         stats.isLossless -> "Lossless"
+        stats.isHiQuality -> "High Quality"
         else -> null
     }
-    val detail = if (showStats) streamDetail(stats) else null
+    val detail = if (showStats) streamDetail(stats, activeMusicSource.label) else null
     if (label == null && detail.isNullOrBlank()) return
     Row(
         modifier = modifier,
@@ -1314,7 +1316,10 @@ private fun TvQualityLine(songVideoId: String, showStats: Boolean, modifier: Mod
     }
 }
 
-internal fun streamDetail(s: NerdStats.Snapshot): String {
+internal fun streamDetail(
+    s: NerdStats.Snapshot,
+    activeSourceLabel: String? = null,
+): String {
     val codec = when (val mime = s.mimeType?.lowercase()) {
         null -> null
         "audio/flac" -> "FLAC"
@@ -1339,7 +1344,13 @@ internal fun streamDetail(s: NerdStats.Snapshot): String {
         else -> null
     }
     val bitrate = s.bitrateKbps?.takeIf { it > 0 }?.let { "$it kbps" }
-    return listOfNotNull(codec, format, bitrate, s.sourceName).joinToString(" · ")
+    val displaySource = when {
+        s.sourceName.isNullOrBlank() -> activeSourceLabel
+        s.sourceName.equals("YouTube", ignoreCase = true) ||
+            s.sourceName.equals("YouTube Music", ignoreCase = true) -> activeSourceLabel ?: s.sourceName
+        else -> s.sourceName
+    }
+    return listOfNotNull(codec, format, bitrate, displaySource).joinToString(" · ")
 }
 
 private fun khz(hz: Int): String {

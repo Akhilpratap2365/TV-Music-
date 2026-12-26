@@ -1,7 +1,14 @@
 package com.music.bitchord.ui.tv.dialogs
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.net.Uri
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -10,19 +17,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,6 +45,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.music.bitchord.data.canvas.SpotifyToken
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.spotify.SpotifyTvRepository
 import com.music.bitchord.ui.tv.auth.TvAuthServer
@@ -48,10 +62,39 @@ import com.music.bitchord.ui.tv.theme.TvType
 
 private enum class SpotifySignInMode { Menu, WebOnTv, PhoneQr }
 
+private const val SPOTIFY_LOGIN_URL =
+    "https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F"
+
+private val SPOTIFY_LOGIN_HOST_SUFFIXES = listOf(
+    "spotify.com",
+    "scdn.co",
+    "google.com",
+    "gstatic.com",
+    "facebook.com",
+    "apple.com",
+)
+
+private fun isAllowedSpotifyLoginHost(uri: Uri?): Boolean {
+    if (uri?.scheme != "https") return false
+    val host = uri.host?.lowercase() ?: return false
+    return SPOTIFY_LOGIN_HOST_SUFFIXES.any { host == it || host.endsWith(".$it") }
+}
+
+private fun cleanSpotifyWebUserAgent(platformUa: String?): String {
+    val raw = platformUa.orEmpty()
+    if (raw.isBlank()) {
+        return "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    }
+    return raw
+        .replace("; wv", "")
+        .replace(Regex("""Version/\d+\.\d+\s+"""), "")
+        .trim()
+}
+
 /**
  * Theme-matched Spotify connection dialog for TV Music+.
  * Supports:
- * 1. Direct TV Web Sign-In (auto-captures Spotify `sp_dc` session cookie on open.spotify.com)
+ * 1. Direct TV Web Sign-In (full-screen solid-surface WebView that auto-captures Spotify `sp_dc`)
  * 2. Phone QR Connect over local Wi-Fi via TvAuthServer `/spotify` (zero typing on TV remote)
  */
 @SuppressLint("SetJavaScriptEnabled")
@@ -64,45 +107,141 @@ fun TvSpotifySignInDialog(
 
     when (mode) {
         SpotifySignInMode.WebOnTv -> {
-            TvDialog(
-                title = "Sign In to Spotify",
-                message = "Sign in with your Spotify account below. TV Music+ connects automatically as soon as login finishes.",
-                width = 680.dp,
+            var loadProgress by remember { mutableIntStateOf(0) }
+            Dialog(
                 onDismissRequest = { mode = SpotifySignInMode.Menu },
+                properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Box(
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(330.dp),
+                        .fillMaxSize()
+                        .background(Color(0xFF121212)),
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF181818))
+                            .padding(horizontal = 24.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Sign In to Spotify",
+                                style = TvType.Title,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = "Sign in below — TV Music+ connects automatically once Spotify opens.",
+                                style = TvType.Caption,
+                                color = TvGlass.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TvDialogButton(
+                            text = "Back",
+                            onClick = { mode = SpotifySignInMode.Menu },
+                        )
+                    }
+
+                    if (loadProgress in 1..99) {
+                        LinearProgressIndicator(
+                            progress = { loadProgress / 100f },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp),
+                            color = Color(0xFF1DB954),
+                            trackColor = Color(0xFF282828),
+                        )
+                    }
+
                     AndroidView(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
                         factory = { context ->
                             WebView(context).apply {
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                )
+                                setBackgroundColor(0xFF121212.toInt())
                                 isFocusable = true
                                 isFocusableInTouchMode = true
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.databaseEnabled = true
-                                settings.userAgentString =
-                                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                settings.useWideViewPort = true
+                                settings.loadWithOverviewMode = true
+                                settings.userAgentString = cleanSpotifyWebUserAgent(settings.userAgentString)
+
                                 val cm = CookieManager.getInstance()
                                 cm.setAcceptCookie(true)
                                 cm.setAcceptThirdPartyCookies(this, true)
+
+                                var capturedOnce = false
+                                fun tryCaptureSpdc(view: WebView?) {
+                                    if (capturedOnce) return
+                                    cm.flush()
+                                    val cookies = listOf(
+                                        "https://open.spotify.com",
+                                        "https://accounts.spotify.com",
+                                        "https://www.spotify.com",
+                                    ).joinToString(";") { cm.getCookie(it).orEmpty() }
+                                    val match = Regex("""(?:^|;\s*)sp_dc=([^;]+)""").find(cookies)
+                                    val captured = match?.groupValues?.getOrNull(1)?.trim()
+                                    if (!captured.isNullOrBlank()) {
+                                        capturedOnce = true
+                                        view?.visibility = View.GONE
+                                        AppSettings.setSpotifySpdcToken(captured)
+                                        SpotifyToken.invalidate()
+                                        SpotifyTvRepository.requestSync()
+                                        onDismiss()
+                                    }
+                                }
+
+                                webChromeClient = object : WebChromeClient() {
+                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                        loadProgress = newProgress
+                                    }
+                                }
+
                                 webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView,
+                                        request: WebResourceRequest,
+                                    ): Boolean = !isAllowedSpotifyLoginHost(request.url)
+
+                                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                        super.onPageStarted(view, url, favicon)
+                                        if (url?.startsWith("https://open.spotify.com") == true) {
+                                            tryCaptureSpdc(view)
+                                        }
+                                    }
+
                                     override fun onPageFinished(view: WebView?, url: String?) {
                                         super.onPageFinished(view, url)
-                                        val cookies = cm.getCookie("https://open.spotify.com").orEmpty() +
-                                            ";" + cm.getCookie("https://accounts.spotify.com").orEmpty()
-                                        val match = Regex("""(?:^|;\s*)sp_dc=([^;]+)""").find(cookies)
-                                        val captured = match?.groupValues?.getOrNull(1)?.trim()
-                                        if (!captured.isNullOrBlank()) {
-                                            AppSettings.setSpotifySpdcToken(captured)
-                                            SpotifyTvRepository.requestSync()
-                                            onDismiss()
+                                        loadProgress = 100
+                                        if (url?.startsWith("https://open.spotify.com") == true) {
+                                            tryCaptureSpdc(view)
+                                        }
+                                    }
+
+                                    override fun doUpdateVisitedHistory(
+                                        view: WebView?,
+                                        url: String?,
+                                        isReload: Boolean,
+                                    ) {
+                                        super.doUpdateVisitedHistory(view, url, isReload)
+                                        if (url?.startsWith("https://open.spotify.com") == true) {
+                                            tryCaptureSpdc(view)
                                         }
                                     }
                                 }
-                                loadUrl("https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F")
+
+                                loadUrl(SPOTIFY_LOGIN_URL)
                                 requestFocus()
                             }
                         },
@@ -112,15 +251,8 @@ fun TvSpotifySignInDialog(
                             webView.removeAllViews()
                             webView.destroy()
                         },
-                        modifier = Modifier.fillMaxWidth().height(330.dp),
                     )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                TvDialogButton(
-                    text = "Back",
-                    onClick = { mode = SpotifySignInMode.Menu },
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
 
@@ -135,6 +267,7 @@ fun TvSpotifySignInDialog(
             }
             LaunchedEffect(savedToken) {
                 if (savedToken.isNotBlank()) {
+                    SpotifyToken.invalidate()
                     SpotifyTvRepository.requestSync()
                     onDismiss()
                 }
@@ -231,6 +364,7 @@ fun TvSpotifySignInDialog(
                             title = "Sync Now",
                             trailingIcon = Icons.Rounded.Sync,
                             onClick = {
+                                SpotifyToken.invalidate()
                                 SpotifyTvRepository.requestSync()
                                 onDismiss()
                             },
@@ -239,6 +373,7 @@ fun TvSpotifySignInDialog(
                             title = "Sign Out of Spotify",
                             onClick = {
                                 AppSettings.setSpotifySpdcToken("")
+                                SpotifyToken.invalidate()
                                 onDismiss()
                             },
                         )

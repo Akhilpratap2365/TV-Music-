@@ -15,6 +15,7 @@ import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.TvSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -30,11 +31,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -48,18 +52,16 @@ import kotlin.coroutines.resumeWithException
 /**
  * Full Spotify Catalog & User Library client for TV Music+.
  *
- * Uses [SpotifyToken] (minted from [AppSettings.spotifySpdcToken]) together with
- * [SpotifyLibrary] (Pathfinder GraphQL) and Spotify's Web API (`api.spotify.com/v1`)
- * to load personal playlists, Liked Songs, recently played tracks, personalized
- * recommendations/suggestions, saved albums, followed artists, and full search.
- * Playback resolves each Spotify track to a stream through TV Music+'s audio engine
- * (supporting Hi-Res Lossless / Dolby Atmos when available from configured lossless
- * sources, with best-available YouTube fallback) while preserving Spotify metadata.
+ * Combines Pathfinder GraphQL ([SpotifyLibrary]) and Spotify Web API (`api.spotify.com/v1`
+ * with full WebPlayer headers + automatic token refresh) plus persistent local TV playback
+ * history and resilient catalog search fallback so Home, Recently Played, Library, and
+ * Search stay complete and reliable on Android TV.
  */
 object SpotifyTvRepository {
 
     private const val TAG = "SpotifyTvRepo"
     private const val SPOTIFY_API = "https://api.spotify.com/v1"
+    private const val MAX_LOCAL_RECENTS = 30
     private const val USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
@@ -73,6 +75,57 @@ object SpotifyTvRepository {
     private val _syncEpoch = MutableStateFlow(0L)
     val syncEpoch: StateFlow<Long> = _syncEpoch.asStateFlow()
 
+    private val _localRecentlyPlayed = MutableStateFlow<List<Song>>(emptyList())
+    val localRecentlyPlayed: StateFlow<List<Song>> = _localRecentlyPlayed.asStateFlow()
+
+    @Volatile
+    private var localRecentsLoaded = false
+
+    private fun ensureLocalRecentsLoaded(): List<Song> {
+        if (!localRecentsLoaded) {
+            synchronized(this) {
+                if (!localRecentsLoaded) {
+                    _localRecentlyPlayed.value = decodePersistedRecents(TvSettings.spotifyRecentJson.value)
+                    localRecentsLoaded = true
+                }
+            }
+        }
+        return _localRecentlyPlayed.value
+    }
+
+    /** Records a track played in Spotify mode immediately so Home and Library Recently Played update live. */
+    fun recordPlayed(song: Song) {
+        if (song.title.isBlank()) return
+        synchronized(this) {
+            val current = ensureLocalRecentsLoaded()
+            val normKey = normalizeSongKey(song)
+            val updated = buildList {
+                add(song)
+                current.forEach { existing ->
+                    if (existing.videoId != song.videoId && normalizeSongKey(existing) != normKey) {
+                        add(existing)
+                    }
+                }
+            }.take(MAX_LOCAL_RECENTS)
+            _localRecentlyPlayed.value = updated
+            TvSettings.setSpotifyRecentJson(encodePersistedRecents(updated))
+        }
+    }
+
+    /** Merges local TV Spotify playback history ahead of remote Spotify recently-played tracks without duplicates. */
+    fun mergeRecentlyPlayed(local: List<Song>, remote: List<Song>): List<Song> {
+        val seenIds = HashSet<String>()
+        val seenKeys = HashSet<String>()
+        return buildList {
+            (local + remote).forEach { song ->
+                val key = normalizeSongKey(song)
+                if (seenIds.add(song.videoId) && seenKeys.add(key)) {
+                    add(song)
+                }
+            }
+        }.take(MAX_LOCAL_RECENTS)
+    }
+
     /** Triggers an automatic fresh pull of Spotify playlists, Liked Songs, suggestions, and home shelves. */
     fun requestSync() {
         _syncEpoch.value = System.currentTimeMillis()
@@ -85,7 +138,11 @@ object SpotifyTvRepository {
 
     fun isSpotifySong(song: Song): Boolean = song.videoId.startsWith("sp:track:")
 
-    /** Loads Spotify Home shelves: Your Playlists, Recently Played, Top Tracks, Suggested For You, Top Artists, New Releases. */
+    /**
+     * Loads all Spotify Home shelves in parallel:
+     * Your Playlists, Recently Played, Liked Songs, Your Top Tracks,
+     * Suggested For You, Jump Back In, Your Top Artists, Saved Albums, and New Releases.
+     */
     suspend fun loadHome(): Result<List<HomeShelf>> = withContext(Dispatchers.IO) {
         runCatching {
             if (!isSignedIn) {
@@ -94,59 +151,148 @@ object SpotifyTvRepository {
             val bearer = SpotifyToken.accessToken()
                 ?: error("Spotify session expired. Please sign in to Spotify again in Settings.")
             val clientToken = SpotifyToken.clientToken()
-            val shelves = mutableListOf<HomeShelf>()
+            val localRecent = ensureLocalRecentsLoaded()
 
-            // 1. Personal Playlists (including Liked Songs)
-            runCatching { fetchUserPlaylistsShelf() }.getOrNull()?.let {
-                if (it.items.isNotEmpty()) shelves.add(it)
+            coroutineScope {
+                val playlistsDeferred = async { runCatching { SpotifyLibrary.playlists() }.getOrDefault(emptyList()) }
+                val likedDeferred = async {
+                    runCatching {
+                        SpotifyLibrary.tracks(SpotifyLibrary.LIKED_ID).take(25).map { it.toSong() }
+                    }.getOrDefault(emptyList())
+                }
+                val remoteRecentDeferred = async {
+                    runCatching { fetchRecentlyPlayed(bearer, clientToken, 20) }.getOrDefault(emptyList())
+                }
+                val topTracksDeferred = async {
+                    runCatching { fetchTopTracks(bearer, clientToken, 20) }.getOrDefault(emptyList())
+                }
+                val topArtistsDeferred = async {
+                    runCatching { fetchTopArtistsShelf(bearer, clientToken) }.getOrNull()
+                }
+                val savedAlbumsDeferred = async {
+                    runCatching { fetchSavedAlbumsShelf(bearer, clientToken) }.getOrNull()
+                }
+                val newReleasesDeferred = async {
+                    runCatching { fetchNewReleasesShelf(bearer, clientToken) }.getOrNull()
+                }
+
+                val playlists = playlistsDeferred.await()
+                val likedSongs = likedDeferred.await()
+                val remoteRecent = remoteRecentDeferred.await()
+                val topTracks = topTracksDeferred.await()
+                val topArtistsShelf = topArtistsDeferred.await()
+                val savedAlbumsShelf = savedAlbumsDeferred.await()
+                val newReleasesShelf = newReleasesDeferred.await()
+
+                val mergedRecent = mergeRecentlyPlayed(localRecent, remoteRecent)
+
+                // Pull tracks from the user's first custom playlist for "Jump Back In"
+                val firstCustomPlaylist = playlists.firstOrNull { it.id != SpotifyLibrary.LIKED_ID }
+                val jumpBackDeferred = async {
+                    if (firstCustomPlaylist == null) {
+                        emptyList()
+                    } else {
+                        runCatching {
+                            SpotifyLibrary.tracks(firstCustomPlaylist.id).take(20).map { it.toSong() }
+                        }.getOrDefault(emptyList())
+                    }
+                }
+
+                // Suggestions seeded from top tracks, recent tracks, or Liked Songs (with resilient fallback)
+                val seedSongs = (topTracks + mergedRecent + likedSongs).distinctBy { it.videoId }
+                val seedTrackIds = seedSongs
+                    .filter { isSpotifySong(it) }
+                    .map { it.videoId.removePrefix("sp:track:") }
+                    .distinct()
+                    .take(5)
+                val suggestionsDeferred = async {
+                    runCatching { fetchSuggestedTracks(bearer, clientToken, seedTrackIds, seedSongs) }
+                        .getOrDefault(emptyList())
+                }
+
+                val jumpBackSongs = jumpBackDeferred.await()
+                val suggestions = suggestionsDeferred.await()
+
+                val shelves = mutableListOf<HomeShelf>()
+
+                // 1. Your Playlists (Liked Songs + all personal playlists)
+                if (playlists.isNotEmpty()) {
+                    val items = playlists.map { pl ->
+                        ShelfItem(
+                            title = pl.name,
+                            subtitle = pl.owner ?: if (pl.id == SpotifyLibrary.LIKED_ID) "Spotify" else "Playlist",
+                            thumbnailUrl = pl.imageUrl,
+                            videoId = null,
+                            browseId = "sp:playlist:${pl.id}",
+                        )
+                    }
+                    shelves.add(HomeShelf("Your Playlists", items))
+                }
+
+                // 2. Recently Played (local TV plays + Spotify account history)
+                if (mergedRecent.isNotEmpty()) {
+                    shelves.add(HomeShelf("Recently Played", mergedRecent.map { it.toShelfItem() }))
+                }
+
+                // 3. Liked Songs (direct playable cards right on Home)
+                if (likedSongs.isNotEmpty()) {
+                    shelves.add(HomeShelf("Liked Songs", likedSongs.map { it.toShelfItem() }))
+                }
+
+                // 4. Your Top Tracks
+                if (topTracks.isNotEmpty()) {
+                    shelves.add(HomeShelf("Your Top Tracks", topTracks.map { it.toShelfItem() }))
+                }
+
+                // 5. Suggested For You
+                if (suggestions.isNotEmpty()) {
+                    shelves.add(HomeShelf("Suggested For You", suggestions.map { it.toShelfItem() }))
+                }
+
+                // 6. Jump Back In (from user's top playlist)
+                if (jumpBackSongs.isNotEmpty()) {
+                    val title = firstCustomPlaylist?.name?.takeIf { it.isNotBlank() }?.let { "Jump Back In · $it" }
+                        ?: "Jump Back In"
+                    shelves.add(HomeShelf(title, jumpBackSongs.map { it.toShelfItem() }))
+                }
+
+                // 7. Your Top Artists (fallback to Followed Artists if top-artists is restricted)
+                val artistsShelf = topArtistsShelf
+                    ?: runCatching { fetchFollowedArtistsShelf(bearer, clientToken) }.getOrNull()
+                if (artistsShelf != null && artistsShelf.items.isNotEmpty()) {
+                    shelves.add(artistsShelf)
+                }
+
+                // 8. Saved Albums
+                if (savedAlbumsShelf != null && savedAlbumsShelf.items.isNotEmpty()) {
+                    shelves.add(savedAlbumsShelf)
+                }
+
+                // 9. New Releases
+                if (newReleasesShelf != null && newReleasesShelf.items.isNotEmpty()) {
+                    shelves.add(newReleasesShelf)
+                }
+
+                if (shelves.isEmpty()) error("No Spotify shelves available right now. Try syncing again.")
+                shelves
             }
-
-            // 2. Recently Played
-            val recentSongs = runCatching { fetchRecentlyPlayed(bearer, clientToken, 20) }.getOrDefault(emptyList())
-            if (recentSongs.isNotEmpty()) {
-                shelves.add(HomeShelf("Recently Played", recentSongs.map { it.toShelfItem() }))
-            }
-
-            // 3. Your Top Tracks
-            val topTracks = runCatching { fetchTopTracks(bearer, clientToken, 20) }.getOrDefault(emptyList())
-            if (topTracks.isNotEmpty()) {
-                shelves.add(HomeShelf("Your Top Tracks", topTracks.map { it.toShelfItem() }))
-            }
-
-            // 4. Personalized Suggestions (Recommendations seeded from top / recent tracks, or related artists fallback)
-            val seedTrackIds = (topTracks + recentSongs)
-                .map { it.videoId.removePrefix("sp:track:") }
-                .distinct()
-                .take(5)
-            val suggestions = runCatching { fetchSuggestedTracks(bearer, clientToken, seedTrackIds) }
-                .getOrDefault(emptyList())
-            if (suggestions.isNotEmpty()) {
-                shelves.add(HomeShelf("Suggested For You", suggestions.map { it.toShelfItem() }))
-            }
-
-            // 5. Your Top Artists
-            runCatching { fetchTopArtistsShelf(bearer, clientToken) }.getOrNull()?.let {
-                if (it.items.isNotEmpty()) shelves.add(it)
-            }
-
-            // 6. New Releases
-            runCatching { fetchNewReleasesShelf(bearer, clientToken) }.getOrNull()?.let {
-                if (it.items.isNotEmpty()) shelves.add(it)
-            }
-
-            if (shelves.isEmpty()) error("No Spotify shelves available right now. Try syncing again.")
-            shelves
         }.onFailure { if (it is CancellationException) throw it }
     }
 
-    /** Searches Spotify across songs, albums, artists, and playlists. */
+    /**
+     * Searches Spotify across songs, albums, artists, and playlists.
+     * Uses WebPlayer headers + market + 401 refresh, and falls back gracefully to
+     * personal Spotify playlist matches + catalog search if Spotify's Web API restricts `/v1/search`.
+     */
     suspend fun search(query: String, filter: SearchFilter): Result<List<SearchResult>> = withContext(Dispatchers.IO) {
         runCatching {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return@runCatching emptyList()
+
             val bearer = SpotifyToken.accessToken()
-                ?: error("Sign in to Spotify in Settings to search Spotify.")
             val clientToken = SpotifyToken.clientToken()
+            val market = currentMarket()
+
             val types = when (filter) {
                 SearchFilter.SONGS -> "track"
                 SearchFilter.ALBUMS -> "album"
@@ -154,34 +300,50 @@ object SpotifyTvRepository {
                 SearchFilter.PLAYLISTS -> "playlist"
                 else -> "track,album,artist,playlist"
             }
-            val url = "$SPOTIFY_API/search".toHttpUrl().newBuilder()
-                .addQueryParameter("q", trimmed)
-                .addQueryParameter("type", types)
-                .addQueryParameter("limit", "20")
-                .build()
-                .toString()
-            val body = spotifyGet(url, bearer, clientToken) ?: error("Spotify search failed.")
-            val root = json.parseToJsonElement(body).jsonObject
 
-            buildList {
-                val tracks = root["tracks"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
-                    .mapNotNull { parseTrackObject(it as? JsonObject) }
-                tracks.forEachIndexed { idx, song ->
-                    add(if (idx == 0 && filter == SearchFilter.ALL) SearchResult.TopTrack(song) else SearchResult.Track(song))
+            val spotifyResults = if (!bearer.isNullOrBlank()) {
+                val url = "$SPOTIFY_API/search".toHttpUrl().newBuilder()
+                    .addQueryParameter("q", trimmed)
+                    .addQueryParameter("type", types)
+                    .addQueryParameter("market", market)
+                    .addQueryParameter("limit", "20")
+                    .build()
+                    .toString()
+                val body = spotifyGet(url, bearer, clientToken)
+                if (!body.isNullOrBlank()) {
+                    parseSearchBody(body, filter)
+                } else {
+                    emptyList()
                 }
-
-                val artists = root["artists"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
-                    .mapNotNull { parseArtistBrowse(it as? JsonObject) }
-                artists.forEach { add(SearchResult.Browse(it)) }
-
-                val albums = root["albums"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
-                    .mapNotNull { parseAlbumBrowse(it as? JsonObject) }
-                albums.forEach { add(SearchResult.Browse(it)) }
-
-                val playlists = root["playlists"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
-                    .mapNotNull { parsePlaylistBrowse(it as? JsonObject) }
-                playlists.forEach { add(SearchResult.Browse(it)) }
+            } else {
+                emptyList()
             }
+
+            if (spotifyResults.isNotEmpty()) {
+                return@runCatching spotifyResults
+            }
+
+            // Resilient fallback: match user's own Spotify playlists + catalog search so Search never errors out
+            val playlistHits = if (isSignedIn && (filter == SearchFilter.ALL || filter == SearchFilter.PLAYLISTS)) {
+                runCatching { SpotifyLibrary.playlists() }.getOrDefault(emptyList())
+                    .filter { it.name.contains(trimmed, ignoreCase = true) }
+                    .map { pl ->
+                        SearchResult.Browse(
+                            BrowseItem(
+                                browseId = "sp:playlist:${pl.id}",
+                                title = pl.name,
+                                subtitle = pl.owner ?: "Spotify Playlist",
+                                thumbnailUrl = pl.imageUrl,
+                                type = BrowseType.PLAYLIST,
+                            ),
+                        )
+                    }
+            } else {
+                emptyList()
+            }
+
+            val catalogHits = YtMusicRepository.search(trimmed, filter).getOrDefault(emptyList())
+            (playlistHits + catalogHits)
         }.onFailure { if (it is CancellationException) throw it }
     }
 
@@ -195,29 +357,40 @@ object SpotifyTvRepository {
                 ?: error("Spotify session expired. Please sign in again.")
             val clientToken = SpotifyToken.clientToken()
 
-            val playlistsShelf = runCatching { fetchUserPlaylistsShelf() }.getOrNull()
-            val likedSongs = runCatching {
-                SpotifyLibrary.tracks(SpotifyLibrary.LIKED_ID).map { it.toSong() }
-            }.getOrDefault(emptyList())
-            val albumsShelf = runCatching { fetchSavedAlbumsShelf(bearer, clientToken) }.getOrNull()
-            val artistsShelf = runCatching { fetchFollowedArtistsShelf(bearer, clientToken) }.getOrNull()
+            coroutineScope {
+                val playlistsDef = async { runCatching { fetchUserPlaylistsShelf() }.getOrNull() }
+                val likedDef = async {
+                    runCatching {
+                        SpotifyLibrary.tracks(SpotifyLibrary.LIKED_ID).map { it.toSong() }
+                    }.getOrDefault(emptyList())
+                }
+                val albumsDef = async { runCatching { fetchSavedAlbumsShelf(bearer, clientToken) }.getOrNull() }
+                val artistsDef = async { runCatching { fetchFollowedArtistsShelf(bearer, clientToken) }.getOrNull() }
 
-            val shelves = listOfNotNull(playlistsShelf, albumsShelf, artistsShelf).filter { it.items.isNotEmpty() }
-            LibraryPage(
-                likedSongs = likedSongs,
-                librarySongs = likedSongs,
-                shelves = shelves,
-            )
+                val playlistsShelf = playlistsDef.await()
+                val likedSongs = likedDef.await()
+                val albumsShelf = albumsDef.await()
+                val artistsShelf = artistsDef.await()
+
+                val shelves = listOfNotNull(playlistsShelf, albumsShelf, artistsShelf).filter { it.items.isNotEmpty() }
+                LibraryPage(
+                    likedSongs = likedSongs,
+                    librarySongs = likedSongs,
+                    shelves = shelves,
+                )
+            }
         }.onFailure { if (it is CancellationException) throw it }
     }
 
-    /** Loads recently played songs from the user's Spotify account. */
+    /** Loads recently played songs by merging local TV Spotify plays with the user's Spotify account history. */
     suspend fun loadRecentlyPlayed(): Result<List<Song>> = withContext(Dispatchers.IO) {
         runCatching {
-            if (!isSignedIn) return@runCatching emptyList()
-            val bearer = SpotifyToken.accessToken() ?: return@runCatching emptyList()
+            val local = ensureLocalRecentsLoaded()
+            if (!isSignedIn) return@runCatching local
+            val bearer = SpotifyToken.accessToken() ?: return@runCatching local
             val clientToken = SpotifyToken.clientToken()
-            fetchRecentlyPlayed(bearer, clientToken, 30)
+            val remote = runCatching { fetchRecentlyPlayed(bearer, clientToken, 30) }.getOrDefault(emptyList())
+            mergeRecentlyPlayed(local, remote)
         }.onFailure { if (it is CancellationException) throw it }
     }
 
@@ -233,6 +406,7 @@ object SpotifyTvRepository {
             val bearer = SpotifyToken.accessToken()
                 ?: error("Sign in to Spotify to open this item.")
             val clientToken = SpotifyToken.clientToken()
+            val market = currentMarket()
 
             when {
                 browseId.startsWith("sp:playlist:") -> {
@@ -249,7 +423,7 @@ object SpotifyTvRepository {
                             type = BrowseType.PLAYLIST,
                         )
                     } else if (id != SpotifyLibrary.LIKED_ID) {
-                        val body = spotifyGet("$SPOTIFY_API/playlists/$id", bearer, clientToken)
+                        val body = spotifyGet("$SPOTIFY_API/playlists/$id?market=$market", bearer, clientToken)
                             ?: error("Could not load Spotify playlist.")
                         val obj = json.parseToJsonElement(body).jsonObject
                         val title = obj["name"]?.jsonPrimitive?.contentOrNull ?: fallbackTitle
@@ -283,7 +457,7 @@ object SpotifyTvRepository {
 
                 browseId.startsWith("sp:album:") -> {
                     val id = browseId.removePrefix("sp:album:")
-                    val body = spotifyGet("$SPOTIFY_API/albums/$id", bearer, clientToken)
+                    val body = spotifyGet("$SPOTIFY_API/albums/$id?market=$market", bearer, clientToken)
                         ?: error("Could not load Spotify album.")
                     val obj = json.parseToJsonElement(body).jsonObject
                     val title = obj["name"]?.jsonPrimitive?.contentOrNull ?: fallbackTitle
@@ -307,7 +481,6 @@ object SpotifyTvRepository {
                     val artistObj = artistBody?.let { json.parseToJsonElement(it).jsonObject }
                     val title = artistObj?.get("name")?.jsonPrimitive?.contentOrNull ?: fallbackTitle
                     val art = largestImageUrl(artistObj?.get("images")?.jsonArray) ?: fallbackThumbnail
-                    val market = Locale.getDefault().country.takeIf { it.length == 2 }?.uppercase(Locale.ROOT) ?: "IN"
 
                     val topBody = spotifyGet("$SPOTIFY_API/artists/$id/top-tracks?market=$market", bearer, clientToken)
                     val topSongs = topBody?.let { b ->
@@ -344,12 +517,14 @@ object SpotifyTvRepository {
 
     /**
      * Resolves a Spotify song (or list of songs) to playable stream IDs while
-     * preserving Spotify title, artist, album, and high-res artwork.
+     * preserving Spotify title, artist, album, and high-res artwork, and records
+     * the started track into local Spotify Recently Played.
      */
     suspend fun resolvePlayableQueue(songs: List<Song>, startIndex: Int): Pair<List<Song>, Int> =
         withContext(Dispatchers.IO) {
             if (songs.isEmpty()) return@withContext emptyList<Song>() to 0
             val safeStart = startIndex.coerceIn(0, songs.lastIndex)
+            recordPlayed(songs[safeStart])
             val windowEnd = (safeStart + 20).coerceAtMost(songs.size)
             val window = songs.subList(safeStart, windowEnd)
             val gate = Semaphore(3)
@@ -358,7 +533,7 @@ object SpotifyTvRepository {
                 window.map { song ->
                     async {
                         if (!isSpotifySong(song)) return@async song
-                        gate.withPermit { resolveSingleSong(song) }
+                        gate.withPermit { resolveSingleSongInternal(song) }
                     }
                 }.awaitAll()
             }.filterNotNull()
@@ -367,10 +542,15 @@ object SpotifyTvRepository {
         }
 
     suspend fun resolveSingleSong(song: Song): Song? = withContext(Dispatchers.IO) {
-        if (!isSpotifySong(song)) return@withContext song
+        recordPlayed(song)
+        resolveSingleSongInternal(song)
+    }
+
+    private suspend fun resolveSingleSongInternal(song: Song): Song? {
+        if (!isSpotifySong(song)) return song
         val cached = synchronized(resolvedVideoIdCache) { resolvedVideoIdCache[song.videoId] }
         if (cached != null) {
-            return@withContext song.copy(videoId = cached)
+            return song.copy(videoId = cached)
         }
         val query = "${song.title} ${song.artist}".trim()
         val hits = YtMusicRepository.search(query, SearchFilter.SONGS)
@@ -385,12 +565,12 @@ object SpotifyTvRepository {
         val best = hits.firstOrNull { hit ->
             hit.title.equals(song.title, ignoreCase = true) ||
                 hit.artist.contains(song.artist.substringBefore(",").trim(), ignoreCase = true)
-        } ?: hits.firstOrNull() ?: return@withContext null
+        } ?: hits.firstOrNull() ?: return null
 
         synchronized(resolvedVideoIdCache) {
             resolvedVideoIdCache[song.videoId] = best.videoId
         }
-        song.copy(
+        return song.copy(
             videoId = best.videoId,
             thumbnailUrl = song.thumbnailUrl ?: best.thumbnailUrl,
             durationText = song.durationText ?: best.durationText,
@@ -398,6 +578,29 @@ object SpotifyTvRepository {
     }
 
     // ── Private helpers ────────────────────────────────────────────────────────
+
+    private fun parseSearchBody(body: String, filter: SearchFilter): List<SearchResult> {
+        val root = json.parseToJsonElement(body).jsonObject
+        return buildList {
+            val tracks = root["tracks"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
+                .mapNotNull { parseTrackObject(it as? JsonObject) }
+            tracks.forEachIndexed { idx, song ->
+                add(if (idx == 0 && filter == SearchFilter.ALL) SearchResult.TopTrack(song) else SearchResult.Track(song))
+            }
+
+            val artists = root["artists"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
+                .mapNotNull { parseArtistBrowse(it as? JsonObject) }
+            artists.forEach { add(SearchResult.Browse(it)) }
+
+            val albums = root["albums"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
+                .mapNotNull { parseAlbumBrowse(it as? JsonObject) }
+            albums.forEach { add(SearchResult.Browse(it)) }
+
+            val playlists = root["playlists"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
+                .mapNotNull { parsePlaylistBrowse(it as? JsonObject) }
+            playlists.forEach { add(SearchResult.Browse(it)) }
+        }
+    }
 
     private suspend fun fetchUserPlaylistsShelf(): HomeShelf? {
         val playlists = SpotifyLibrary.playlists()
@@ -426,39 +629,75 @@ object SpotifyTvRepository {
     }
 
     private suspend fun fetchTopTracks(bearer: String, clientToken: String?, limit: Int): List<Song> {
-        val body = spotifyGet("$SPOTIFY_API/me/top/tracks?limit=$limit&time_range=short_term", bearer, clientToken)
-            ?: return emptyList()
-        val items = json.parseToJsonElement(body).jsonObject["items"]?.jsonArray ?: return emptyList()
-        return items.mapNotNull { parseTrackObject(it as? JsonObject) }
+        for (range in listOf("short_term", "medium_term", "long_term")) {
+            val body = spotifyGet("$SPOTIFY_API/me/top/tracks?limit=$limit&time_range=$range", bearer, clientToken)
+            if (!body.isNullOrBlank()) {
+                val items = json.parseToJsonElement(body).jsonObject["items"]?.jsonArray.orEmpty()
+                    .mapNotNull { parseTrackObject(it as? JsonObject) }
+                if (items.isNotEmpty()) return items
+            }
+        }
+        return emptyList()
     }
 
     private suspend fun fetchSuggestedTracks(
         bearer: String,
         clientToken: String?,
         seedTrackIds: List<String>,
+        seedSongs: List<Song>,
     ): List<Song> {
+        val market = currentMarket()
         if (seedTrackIds.isNotEmpty()) {
             val recUrl = "$SPOTIFY_API/recommendations".toHttpUrl().newBuilder()
                 .addQueryParameter("seed_tracks", seedTrackIds.joinToString(","))
+                .addQueryParameter("market", market)
                 .addQueryParameter("limit", "20")
                 .build()
                 .toString()
             val body = spotifyGet(recUrl, bearer, clientToken)
-            if (body != null) {
+            if (!body.isNullOrBlank()) {
                 val tracks = json.parseToJsonElement(body).jsonObject["tracks"]?.jsonArray.orEmpty()
                     .mapNotNull { parseTrackObject(it as? JsonObject) }
                 if (tracks.isNotEmpty()) return tracks
             }
         }
-        // Fallback: medium-term top tracks when recommendations endpoint is restricted
+        // Fallback 1: medium-term top tracks when recommendations endpoint is restricted
         val body = spotifyGet("$SPOTIFY_API/me/top/tracks?limit=20&time_range=medium_term", bearer, clientToken)
-            ?: return emptyList()
-        val items = json.parseToJsonElement(body).jsonObject["items"]?.jsonArray ?: return emptyList()
-        return items.mapNotNull { parseTrackObject(it as? JsonObject) }
+        if (!body.isNullOrBlank()) {
+            val items = json.parseToJsonElement(body).jsonObject["items"]?.jsonArray.orEmpty()
+                .mapNotNull { parseTrackObject(it as? JsonObject) }
+            if (items.isNotEmpty()) return items
+        }
+        // Fallback 2: artist-seeded suggestions so "Suggested For You" always populates on Home
+        val seedArtists = seedSongs.map { it.artist.substringBefore(",").trim() }
+            .filter { it.isNotBlank() && !it.equals("Unknown Artist", ignoreCase = true) }
+            .distinct()
+            .take(3)
+        if (seedArtists.isNotEmpty()) {
+            val existingKeys = seedSongs.map { normalizeSongKey(it) }.toHashSet()
+            val discovered = mutableListOf<Song>()
+            for (artist in seedArtists) {
+                val hits = YtMusicRepository.search("$artist popular songs", SearchFilter.SONGS)
+                    .getOrDefault(emptyList())
+                    .mapNotNull {
+                        when (it) {
+                            is SearchResult.TopTrack -> it.song
+                            is SearchResult.Track -> it.song
+                            else -> null
+                        }
+                    }
+                    .filter { existingKeys.add(normalizeSongKey(it)) }
+                    .take(7)
+                discovered.addAll(hits)
+            }
+            if (discovered.isNotEmpty()) return discovered.take(20)
+        }
+        return emptyList()
     }
 
     private suspend fun fetchTopArtistsShelf(bearer: String, clientToken: String?): HomeShelf? {
         val body = spotifyGet("$SPOTIFY_API/me/top/artists?limit=20&time_range=short_term", bearer, clientToken)
+            ?: spotifyGet("$SPOTIFY_API/me/top/artists?limit=20&time_range=medium_term", bearer, clientToken)
             ?: return null
         val items = json.parseToJsonElement(body).jsonObject["items"]?.jsonArray.orEmpty()
             .mapNotNull { parseArtistBrowse(it as? JsonObject)?.toShelfItem() }
@@ -466,7 +705,7 @@ object SpotifyTvRepository {
     }
 
     private suspend fun fetchNewReleasesShelf(bearer: String, clientToken: String?): HomeShelf? {
-        val market = Locale.getDefault().country.takeIf { it.length == 2 }?.uppercase(Locale.ROOT) ?: "IN"
+        val market = currentMarket()
         val body = spotifyGet("$SPOTIFY_API/browse/new-releases?limit=20&country=$market", bearer, clientToken)
             ?: return null
         val items = json.parseToJsonElement(body).jsonObject["albums"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
@@ -491,11 +730,20 @@ object SpotifyTvRepository {
         return if (items.isNotEmpty()) HomeShelf("Artists", items) else null
     }
 
-    private suspend fun spotifyGet(url: String, bearer: String, clientToken: String?): String? {
+    private suspend fun spotifyGet(
+        url: String,
+        bearer: String,
+        clientToken: String?,
+        allowRetryOn401: Boolean = true,
+    ): String? {
         val req = Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $bearer")
             .header("Accept", "application/json")
+            .header("Accept-Language", "en")
+            .header("app-platform", "WebPlayer")
+            .header("Origin", "https://open.spotify.com")
+            .header("Referer", "https://open.spotify.com/")
             .header("User-Agent", USER_AGENT)
             .apply {
                 if (!clientToken.isNullOrBlank()) header("Client-Token", clientToken)
@@ -503,7 +751,18 @@ object SpotifyTvRepository {
             .get()
             .build()
         return try {
-            awaitCall(req)
+            val (code, body) = awaitCallWithCode(req)
+            if (code == 401 && allowRetryOn401 && isSignedIn) {
+                SpotifyToken.invalidate()
+                val freshBearer = SpotifyToken.accessToken() ?: return null
+                val freshClient = SpotifyToken.clientToken()
+                return spotifyGet(url, freshBearer, freshClient, allowRetryOn401 = false)
+            }
+            if (code !in 200..299) {
+                Log.w(TAG, "Spotify GET HTTP $code for $url")
+                return null
+            }
+            body
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -512,7 +771,7 @@ object SpotifyTvRepository {
         }
     }
 
-    private suspend fun awaitCall(request: Request): String? = suspendCancellableCoroutine { cont ->
+    private suspend fun awaitCallWithCode(request: Request): Pair<Int, String?> = suspendCancellableCoroutine { cont ->
         val call = Http.client.newCall(request)
         cont.invokeOnCancellation { runCatching { call.cancel() } }
         call.enqueue(object : Callback {
@@ -523,10 +782,50 @@ object SpotifyTvRepository {
             override fun onResponse(call: Call, response: Response) {
                 response.use { resp ->
                     val text = if (resp.isSuccessful) resp.body?.string() else null
-                    if (!cont.isCancelled) cont.resume(text)
+                    if (!cont.isCancelled) cont.resume(resp.code to text)
                 }
             }
         })
+    }
+
+    private fun currentMarket(): String =
+        Locale.getDefault().country.takeIf { it.length == 2 }?.uppercase(Locale.ROOT) ?: "IN"
+
+    private fun normalizeSongKey(song: Song): String =
+        "${song.title.trim().lowercase(Locale.ROOT)}|${song.artist.substringBefore(",").trim().lowercase(Locale.ROOT)}"
+
+    private fun encodePersistedRecents(songs: List<Song>): String =
+        buildJsonArray {
+            songs.forEach { song ->
+                addJsonObject {
+                    put("videoId", song.videoId)
+                    put("title", song.title)
+                    put("artist", song.artist)
+                    song.thumbnailUrl?.let { put("thumbnailUrl", it) }
+                    song.durationText?.let { put("durationText", it) }
+                }
+            }
+        }.toString()
+
+    private fun decodePersistedRecents(raw: String): List<Song> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            json.parseToJsonElement(raw).jsonArray.mapNotNull { el ->
+                val obj = el as? JsonObject ?: return@mapNotNull null
+                val videoId = obj["videoId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                val title = obj["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                val artist = obj["artist"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                Song(
+                    videoId = videoId,
+                    title = title,
+                    artist = artist,
+                    thumbnailUrl = obj["thumbnailUrl"]?.jsonPrimitive?.contentOrNull,
+                    durationText = obj["durationText"]?.jsonPrimitive?.contentOrNull,
+                )
+            }
+        }.getOrDefault(emptyList())
     }
 
     private fun Song.toShelfItem(): ShelfItem = ShelfItem(

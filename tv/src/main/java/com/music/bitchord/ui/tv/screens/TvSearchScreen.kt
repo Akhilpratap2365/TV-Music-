@@ -154,7 +154,10 @@ fun TvSearchScreen(
                     AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
                 SpotifyTvRepository.isSpotifySong(song) ->
                     SpotifyTvRepository.resolveSingleSong(song) ?: return@launch
-                else -> song
+                else -> {
+                    if (isSpotify) SpotifyTvRepository.recordPlayed(song)
+                    song
+                }
             }
             mediaController?.playSongs(listOf(playable), 0)
             onNavigateToNowPlaying()

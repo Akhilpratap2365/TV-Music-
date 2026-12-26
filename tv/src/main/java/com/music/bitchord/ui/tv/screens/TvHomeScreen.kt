@@ -71,6 +71,7 @@ fun TvHomeScreen(
 
     val spotifyToken by AppSettings.spotifySpdcToken.collectAsState()
     val spotifySyncEpoch by SpotifyTvRepository.syncEpoch.collectAsState()
+    val spotifyLocalRecent by SpotifyTvRepository.localRecentlyPlayed.collectAsState()
     var spotifyHomeState by remember { mutableStateOf<UiState<List<HomeShelf>>>(UiState.Loading) }
     var spotifyReloadTick by remember { mutableIntStateOf(0) }
 
@@ -106,9 +107,44 @@ fun TvHomeScreen(
         }
     }
 
+    val effectiveSpotifyHomeState = remember(spotifyHomeState, spotifyLocalRecent) {
+        val current = spotifyHomeState
+        if (current !is UiState.Success || spotifyLocalRecent.isEmpty()) {
+            current
+        } else {
+            val existingRecentIdx = current.data.indexOfFirst { it.title == "Recently Played" }
+            val localItems = spotifyLocalRecent.map { song ->
+                ShelfItem(
+                    title = song.title,
+                    subtitle = song.artist,
+                    thumbnailUrl = song.thumbnailUrl,
+                    videoId = song.videoId,
+                    browseId = null,
+                )
+            }
+            val updatedShelves = if (existingRecentIdx >= 0) {
+                val existingItems = current.data[existingRecentIdx].items
+                val seen = HashSet<String>()
+                val merged = (localItems + existingItems).filter { item ->
+                    val key = "${item.title.trim().lowercase()}|${item.subtitle.trim().lowercase()}"
+                    seen.add(key)
+                }.take(25)
+                current.data.toMutableList().apply {
+                    this[existingRecentIdx] = HomeShelf("Recently Played", merged)
+                }
+            } else {
+                val insertAt = if (current.data.firstOrNull()?.title == "Your Playlists") 1 else 0
+                current.data.toMutableList().apply {
+                    add(insertAt, HomeShelf("Recently Played", localItems))
+                }
+            }
+            UiState.Success(updatedShelves)
+        }
+    }
+
     val activeState = when (musicSource) {
         TvMusicSource.APPLE_MUSIC -> appleHomeState
-        TvMusicSource.SPOTIFY -> spotifyHomeState
+        TvMusicSource.SPOTIFY -> effectiveSpotifyHomeState
         TvMusicSource.YOUTUBE_MUSIC -> ytHomeState
     }
 
@@ -148,7 +184,10 @@ fun TvHomeScreen(
                                     AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
                                 SpotifyTvRepository.isSpotifySong(song) ->
                                     SpotifyTvRepository.resolveSingleSong(song) ?: return@launch
-                                else -> song
+                                else -> {
+                                    if (musicSource == TvMusicSource.SPOTIFY) SpotifyTvRepository.recordPlayed(song)
+                                    song
+                                }
                             }
                             mediaController?.playSongs(listOf(playable), 0)
                             onNavigateToNowPlaying()
