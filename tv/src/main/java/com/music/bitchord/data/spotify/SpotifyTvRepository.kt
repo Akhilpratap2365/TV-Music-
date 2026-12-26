@@ -79,14 +79,14 @@ object SpotifyTvRepository {
     }
 
     private val _syncEpoch = MutableStateFlow(0L)
-    val syncEpoch: StateFlow<Long> = _syncEpoch
+    val syncEpoch: StateFlow<Long> = _syncEpoch.asStateFlow()
 
     private val _liveHomeShelves = MutableStateFlow<List<HomeShelf>>(emptyList())
-    val liveHomeShelves: StateFlow<List<HomeShelf>> = _liveHomeShelves
+    val liveHomeShelves: StateFlow<List<HomeShelf>> = _liveHomeShelves.asStateFlow()
 
     private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var homeHarvestJob: Job? = null
-    @Volatile private var lastTokenInvalidateMs = 0L.asStateFlow()
+    @Volatile private var lastTokenInvalidateMs = 0L
 
     private val _localRecentlyPlayed = MutableStateFlow<List<Song>>(emptyList())
     val localRecentlyPlayed: StateFlow<List<Song>> = _localRecentlyPlayed.asStateFlow()
