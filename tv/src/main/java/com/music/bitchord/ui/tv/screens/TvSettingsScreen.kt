@@ -44,6 +44,7 @@ import com.music.bitchord.BuildConfig
 import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.model.AutoplayMode
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.ReplayGainMode
 import com.music.bitchord.data.settings.TvLyricsMode
 import com.music.bitchord.data.settings.TvMusicSource
@@ -94,6 +95,7 @@ fun TvSettingsScreen(
     mediaController: MediaController? = null,
     onOpenAccount: () -> Unit,
     onOpenAppleMusicAccount: () -> Unit = {},
+    onOpenSpotifyAccount: () -> Unit = {},
     onRunSetupAgain: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -102,12 +104,15 @@ fun TvSettingsScreen(
     val account by viewModel.account.collectAsState()
     val musicSource by TvSettings.tvMusicSource.collectAsState()
     val appleToken by TvSettings.appleMusicUserToken.collectAsState()
+    val spotifyToken by AppSettings.spotifySpdcToken.collectAsState()
 
     val automix by AppSettings.smartFadeEnabled.collectAsState()
     val crossfade by AppSettings.crossfadeSeconds.collectAsState()
     val autoplay by AppSettings.autoplay.collectAsState()
     val autoplayMode by AppSettings.autoplayMode.collectAsState()
     val skipSilence by AppSettings.skipSilence.collectAsState()
+    val audioQuality by AppSettings.audioQualityWifi.collectAsState()
+    val dolbyAtmos by AppSettings.dolbyAtmos.collectAsState()
     val eqEnabled by AppSettings.equalizerEnabled.collectAsState()
     val spatial by AppSettings.spatialAudio.collectAsState()
     val loudness by AppSettings.loudnessNormalization.collectAsState()
@@ -204,7 +209,7 @@ fun TvSettingsScreen(
                 TvListRow(
                     title = "Active Music Service",
                     value = musicSource.label,
-                    onFocused = { blurb = "Switch exclusively between YouTube Music and Apple Music. Only one service is active at a time." },
+                    onFocused = { blurb = "Switch exclusively between YouTube Music, Apple Music, and Spotify. Only one service is active at a time." },
                     onClick = { TvSettings.toggleTvMusicSource() },
                 )
             }
@@ -222,6 +227,14 @@ fun TvSettingsScreen(
                     value = if (appleToken.isNotBlank()) "Connected" else "Sign In",
                     onFocused = { blurb = "Connect your Apple Music account to load your personal playlists, favorites, and library." },
                     onClick = onOpenAppleMusicAccount,
+                )
+            }
+            item {
+                TvListRow(
+                    title = "Spotify",
+                    value = if (spotifyToken.isNotBlank()) "Connected" else "Sign In",
+                    onFocused = { blurb = "Connect your Spotify account to load your playlists, Liked Songs, recently played, and suggestions." },
+                    onClick = onOpenSpotifyAccount,
                 )
             }
 
@@ -285,6 +298,27 @@ fun TvSettingsScreen(
             }
 
             item { TvListHeader("Sound") }
+            item {
+                TvListRow(
+                    title = "Audio Quality",
+                    value = if (audioQuality == AudioQuality.LOSSLESS) "Hi-Res Lossless" else audioQuality.label,
+                    onFocused = { blurb = "${audioQuality.detail}. Select to cycle Low, Medium, High, or Lossless (Hi-Res when supported by the active source)." },
+                    onClick = {
+                        val entries = AudioQuality.entries
+                        val next = entries[(entries.indexOf(audioQuality) + 1) % entries.size]
+                        AppSettings.setAudioQualityWifi(next)
+                        AppSettings.setAudioQualityCellular(next)
+                    },
+                )
+            }
+            item {
+                TvListRow(
+                    title = "Dolby Atmos",
+                    value = onOff(dolbyAtmos),
+                    onFocused = { blurb = "Requests Dolby Atmos (E-AC-3 JOC) streams when available from a compatible source. Standard YouTube Music streams remain stereo." },
+                    onClick = { AppSettings.setDolbyAtmos(!dolbyAtmos) },
+                )
+            }
             item {
                 TvListRow(
                     title = "Equalizer",

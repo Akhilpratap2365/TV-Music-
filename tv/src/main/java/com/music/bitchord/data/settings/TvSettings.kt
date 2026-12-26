@@ -20,11 +20,13 @@ enum class TvPlayerStyle(val label: String) {
 /** Exclusive active music service on TV Music+ (only one active at a time). */
 enum class TvMusicSource(val id: String, val label: String) {
     YOUTUBE_MUSIC("yt_music", "YouTube Music"),
-    APPLE_MUSIC("apple_music", "Apple Music");
+    APPLE_MUSIC("apple_music", "Apple Music"),
+    SPOTIFY("spotify", "Spotify");
 
     companion object {
         fun fromId(raw: String?): TvMusicSource = when (raw?.lowercase()) {
             "apple_music", "apple" -> APPLE_MUSIC
+            "spotify" -> SPOTIFY
             else -> YOUTUBE_MUSIC
         }
     }
@@ -483,10 +485,10 @@ object TvSettings {
     }
 
     fun toggleTvMusicSource(): TvMusicSource {
-        val next = if (tvMusicSource.value == TvMusicSource.YOUTUBE_MUSIC) {
-            TvMusicSource.APPLE_MUSIC
-        } else {
-            TvMusicSource.YOUTUBE_MUSIC
+        val next = when (tvMusicSource.value) {
+            TvMusicSource.YOUTUBE_MUSIC -> TvMusicSource.APPLE_MUSIC
+            TvMusicSource.APPLE_MUSIC -> TvMusicSource.SPOTIFY
+            TvMusicSource.SPOTIFY -> TvMusicSource.YOUTUBE_MUSIC
         }
         setTvMusicSource(next)
         return next

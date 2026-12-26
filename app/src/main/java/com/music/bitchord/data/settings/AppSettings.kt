@@ -624,7 +624,7 @@ object AppSettings {
      * gating, overrides Bit-Perfect USB mode so Atmos plays through Android's
      * mixer/spatializer, and asks add-ons for Atmos renditions.
      */
-    val dolbyAtmos = MutableStateFlow(false)
+    val dolbyAtmos = MutableStateFlow(true)
 
     /** Resolve addons before playback; prepare only the current and next queued tracks. */
     val directSourceStream = MutableStateFlow(false)
@@ -1527,15 +1527,22 @@ object AppSettings {
             dolbyAtmos.value = when {
                 legacyForcedAtmos -> true
                 bitPerfectMode.value != BitPerfectMode.OFF -> false
-                else -> prefs.getBoolean(KEY_DOLBY_ATMOS, false)
+                else -> prefs.getBoolean(KEY_DOLBY_ATMOS, true)
             }
             prefs.edit()
                 .putBoolean(KEY_DOLBY_ATMOS, dolbyAtmos.value)
                 .putBoolean(KEY_ATMOS_FOLDED_MIGRATED, true)
+                .putBoolean(KEY_ATMOS_DEFAULT_ON_V2, true)
                 .remove(KEY_FORCE_DOLBY_ATMOS)
                 .apply()
+        } else if (!prefs.getBoolean(KEY_ATMOS_DEFAULT_ON_V2, false)) {
+            dolbyAtmos.value = bitPerfectMode.value == BitPerfectMode.OFF
+            prefs.edit()
+                .putBoolean(KEY_DOLBY_ATMOS, dolbyAtmos.value)
+                .putBoolean(KEY_ATMOS_DEFAULT_ON_V2, true)
+                .apply()
         } else {
-            dolbyAtmos.value = prefs.getBoolean(KEY_DOLBY_ATMOS, false)
+            dolbyAtmos.value = prefs.getBoolean(KEY_DOLBY_ATMOS, true)
         }
         directSourceStream.value = prefs.getBoolean(KEY_DIRECT_SOURCE_STREAM, false)
         val savedSeamlessUpgrade = prefs.getBoolean(KEY_SEAMLESS_QUALITY_UPGRADE, false)

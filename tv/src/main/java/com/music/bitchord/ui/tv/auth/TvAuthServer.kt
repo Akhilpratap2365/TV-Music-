@@ -11,6 +11,7 @@ import android.os.Build
 import android.util.Log
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.apple.AppleMusicTvRepository
+import com.music.bitchord.data.spotify.SpotifyTvRepository
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
@@ -92,7 +93,7 @@ object TvAuthServer {
     private const val COMMAND_TIMEOUT_MS = 4_000L
     private const val SEARCH_TIMEOUT_MS = 8_000L
     private const val PLAY_TIMEOUT_MS = 12_000L
-    private const val SESSION_TOKEN_TTL_MS = 2 * 60 * 60 * 1000L // 2-hour short-lived session token
+    private const val SESSION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000L // 24-hour LAN session token
     private const val MAX_REQUEST_LINE_BYTES = 2_048
     private const val MAX_HEADER_LINES = 64
     private const val MAX_HEADER_LINE_BYTES = 4_096
@@ -182,7 +183,7 @@ object TvAuthServer {
     }
 
     private fun generateSessionToken(): String {
-        val bytes = ByteArray(24)
+        val bytes = ByteArray(8)
         secureRandom.nextBytes(bytes)
         val sb = StringBuilder(bytes.size * 2)
         for (b in bytes) {
@@ -222,6 +223,9 @@ object TvAuthServer {
 
     fun buildListenBrainzUrl(ip: String, port: Int, token: String = sessionToken): String =
         "http://$ip:$port/listenbrainz?token=$token"
+
+    fun buildSpotifyUrl(ip: String, port: Int, token: String = sessionToken): String =
+        "http://$ip:$port/spotify?token=$token"
 
     fun clearCookieCallback() {
         cookieCallback = null
@@ -697,17 +701,38 @@ object TvAuthServer {
                 ""
             }
 
-            // API endpoints accept token strictly via X-Auth-Token header (never in URL query strings).
-            // Initial HTML page entry (/ and /remote) accepts ?token= once and immediately strips it from the URL.
+            val localInfo = activeAddressInfo ?: getLocalAddressInfo(appContext)
+            val sameSubnet = isClientOnSameSubnet(client.inetAddress, localInfo)
+            val cookieToken = parseCookieHeader(headers["cookie"], "tv_session")
+
+            // API endpoints accept token via X-Auth-Token header or same-origin tv_session cookie.
+            // HTML pages accept ?token=, form token, tv_session cookie, or direct same-LAN entry.
             val providedToken = if (path.startsWith("/api/")) {
-                headers["x-auth-token"]
+                headers["x-auth-token"] ?: cookieToken
             } else {
                 headers["x-auth-token"]
                     ?: parseFormParam(requestBody, "token")
                     ?: parseQueryParam(query, "token")
+                    ?: cookieToken
             }
 
-            if (!isTokenValid(providedToken)) {
+            val allowDirectLanHtml = !path.startsWith("/api/") &&
+                method == "GET" &&
+                path in setOf("/", "/remote", "/listenbrainz", "/spotify") &&
+                providedToken.isNullOrBlank() &&
+                sameSubnet &&
+                !sessionRevoked
+
+            val isAuthorized = if (allowDirectLanHtml) {
+                if ((System.currentTimeMillis() - sessionTokenIssuedAtMs) > SESSION_TOKEN_TTL_MS) {
+                    rotateSessionToken()
+                }
+                true
+            } else {
+                isTokenValid(providedToken)
+            }
+
+            if (!isAuthorized) {
                 if (path.startsWith("/api/")) {
                     sendJsonResponse(output, 401, "Unauthorized", """{"error":"Session expired or revoked. Rescan QR code on TV."}""")
                 } else {
@@ -716,8 +741,7 @@ object TvAuthServer {
                 return
             }
 
-            val localInfo = activeAddressInfo ?: getLocalAddressInfo(appContext)
-            val sameSubnet = isClientOnSameSubnet(client.inetAddress, localInfo)
+            val sessionCookieHeader = "tv_session=$sessionToken; Path=/; SameSite=Lax; Max-Age=86400"
 
             when {
                 // 1. API: Get Current Status (thread-safe immutable snapshot)
@@ -819,6 +843,8 @@ object TvAuthServer {
                                     when (TvSettings.tvMusicSource.value) {
                                         TvMusicSource.APPLE_MUSIC ->
                                             AppleMusicTvRepository.search(q, SearchFilter.SONGS).getOrDefault(emptyList())
+                                        TvMusicSource.SPOTIFY ->
+                                            SpotifyTvRepository.search(q, SearchFilter.SONGS).getOrDefault(emptyList())
                                         TvMusicSource.YOUTUBE_MUSIC ->
                                             YtMusicRepository.search(q, SearchFilter.SONGS).getOrDefault(emptyList())
                                     }
@@ -901,7 +927,7 @@ object TvAuthServer {
 
                 // 6b. ListenBrainz Token Page (/listenbrainz)
                 path == "/listenbrainz" && method == "GET" -> {
-                    sendHtmlResponse(output, 200, "OK", getListenBrainzHtml(sessionToken))
+                    sendHtmlResponse(output, 200, "OK", getListenBrainzHtml(sessionToken), setCookie = sessionCookieHeader)
                 }
 
                 path == "/listenbrainz" && method == "POST" -> {
@@ -924,14 +950,43 @@ object TvAuthServer {
                     }
                 }
 
+                // 6c. Spotify sp_dc Token Page (/spotify)
+                path == "/spotify" && method == "GET" -> {
+                    sendHtmlResponse(output, 200, "OK", getSpotifyAuthHtml(sessionToken), setCookie = sessionCookieHeader)
+                }
+
+                path == "/spotify" && method == "POST" -> {
+                    val raw = parseFormParam(requestBody, "sp_dc")?.trim().orEmpty()
+                    val spdc = Regex("""(?:^|;\s*)sp_dc=([^;\s]+)""").find(raw)?.groupValues?.getOrNull(1) ?: raw
+                    if (spdc.isBlank()) {
+                        sendHtmlResponse(
+                            output,
+                            400,
+                            "Bad Request",
+                            getSpotifyAuthHtml(sessionToken, error = "Please paste a valid Spotify sp_dc token."),
+                            setCookie = sessionCookieHeader,
+                        )
+                    } else {
+                        com.music.bitchord.data.settings.AppSettings.setSpotifySpdcToken(spdc)
+                        SpotifyTvRepository.requestSync()
+                        sendHtmlResponse(
+                            output,
+                            200,
+                            "OK",
+                            getSpotifyAuthHtml(sessionToken, success = "Spotify connected on TV Music+! Playlists & suggestions are syncing now."),
+                            setCookie = sessionCookieHeader,
+                        )
+                    }
+                }
+
                 // 7. Mobile Web Remote Control Page (/remote)
                 path == "/remote" && method == "GET" -> {
-                    sendHtmlResponse(output, 200, "OK", getRemoteControlHtml(sessionToken, sameSubnet))
+                    sendHtmlResponse(output, 200, "OK", getRemoteControlHtml(sessionToken, sameSubnet), setCookie = sessionCookieHeader)
                 }
 
                 // 8. Default Landing & Auth Page (/)
                 path == "/" && method == "GET" -> {
-                    sendHtmlResponse(output, 200, "OK", getAuthHtml(token = sessionToken, sameSubnet = sameSubnet))
+                    sendHtmlResponse(output, 200, "OK", getAuthHtml(token = sessionToken, sameSubnet = sameSubnet), setCookie = sessionCookieHeader)
                 }
 
                 else -> {
@@ -977,6 +1032,7 @@ object TvAuthServer {
         statusCode: Int,
         statusText: String,
         html: String,
+        setCookie: String? = null,
     ) {
         val bodyBytes = html.toByteArray(StandardCharsets.UTF_8)
         val headers = buildString {
@@ -986,6 +1042,9 @@ object TvAuthServer {
             append("Referrer-Policy: no-referrer\r\n")
             append("X-Content-Type-Options: nosniff\r\n")
             append("X-Frame-Options: DENY\r\n")
+            if (!setCookie.isNullOrBlank()) {
+                append("Set-Cookie: ").append(setCookie).append("\r\n")
+            }
             append("Connection: close\r\n")
             append("Content-Length: ").append(bodyBytes.size).append("\r\n")
             append("\r\n")
@@ -993,6 +1052,20 @@ object TvAuthServer {
         output.write(headers)
         output.write(bodyBytes)
         output.flush()
+    }
+
+    private fun parseCookieHeader(cookieHeader: String?, name: String): String? {
+        if (cookieHeader.isNullOrBlank()) return null
+        for (part in cookieHeader.split(";")) {
+            val idx = part.indexOf('=')
+            if (idx > 0) {
+                val k = part.substring(0, idx).trim()
+                if (k == name) {
+                    return part.substring(idx + 1).trim().takeIf { it.isNotBlank() }
+                }
+            }
+        }
+        return null
     }
 
     private fun escapeHtml(raw: String): String = buildString(raw.length) {
@@ -1569,6 +1642,37 @@ $statusBanner
 <p style="margin-top:16px;font-size:13px;"><a href="/remote?token=${escapeHtml(token)}">Open Phone Remote instead →</a></p>
 </div>
 <script>if(window.history&&window.history.replaceState){window.history.replaceState({},document.title,'/listenbrainz');}</script>
+</body></html>"""
+    }
+
+    private fun getSpotifyAuthHtml(token: String, error: String? = null, success: String? = null): String {
+        val statusBanner = when {
+            !success.isNullOrBlank() -> "<div style=\"padding:12px;border-radius:10px;background:#143622;color:#7ef0a6;margin-bottom:14px;font-size:14px;\">${escapeHtml(success)}</div>"
+            !error.isNullOrBlank() -> "<div style=\"padding:12px;border-radius:10px;background:#3a1619;color:#ff8a93;margin-bottom:14px;font-size:14px;\">${escapeHtml(error)}</div>"
+            else -> ""
+        }
+        return """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TV Music+ · Connect Spotify</title>
+<style>
+body{margin:0;background:#0a0a0c;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;display:flex;justify-content:center;padding:24px;}
+.card{width:100%;max-width:460px;background:#16161a;border:1px solid #2b2b32;border-radius:18px;padding:22px;}
+h1{margin:0 0 8px;font-size:20px;color:#1ED760;} p{color:#a1a1aa;font-size:14px;line-height:1.45;}
+textarea{width:100%;height:90px;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #35353f;background:#0d0d10;color:#fff;font-size:14px;font-family:monospace;margin:10px 0 14px;}
+button{width:100%;padding:13px;border:0;border-radius:10px;background:#1ED760;color:#000;font-weight:700;font-size:15px;cursor:pointer;}
+a{color:#1ED760;}
+</style></head><body><div class="card">
+<h1>Connect Spotify to TV Music+</h1>
+<p>Paste your Spotify <b>sp_dc</b> cookie value from <a href="https://open.spotify.com" target="_blank" rel="noopener">open.spotify.com</a> to sync your playlists, Liked Songs, recently played, and suggestions.</p>
+$statusBanner
+<form method="POST" action="/spotify">
+<input type="hidden" name="token" value="${escapeHtml(token)}">
+<textarea name="sp_dc" placeholder="Paste sp_dc value here..." required></textarea>
+<button type="submit">Connect Spotify to TV</button>
+</form>
+<p style="margin-top:16px;font-size:13px;"><a href="/remote?token=${escapeHtml(token)}">Open Phone Remote instead →</a></p>
+</div>
+<script>if(window.history&&window.history.replaceState){window.history.replaceState({},document.title,'/spotify');}</script>
 </body></html>"""
     }
 

@@ -73,6 +73,7 @@ import com.music.bitchord.ui.tv.components.tvInitialFocus
 import com.music.bitchord.ui.tv.theme.TvGlass
 import com.music.bitchord.ui.tv.theme.TvType
 import com.music.bitchord.data.apple.AppleMusicTvRepository
+import com.music.bitchord.data.spotify.SpotifyTvRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -195,10 +196,12 @@ fun TvSongActionMenuDialog(
                     onClick = {
                         mediaController?.let { controller ->
                             TvQueueActionScope.launch {
-                                val resolved = if (AppleMusicTvRepository.isAppleSong(song)) {
-                                    AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
-                                } else {
-                                    song
+                                val resolved = when {
+                                    AppleMusicTvRepository.isAppleSong(song) ->
+                                        AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
+                                    SpotifyTvRepository.isSpotifySong(song) ->
+                                        SpotifyTvRepository.resolveSingleSong(song) ?: return@launch
+                                    else -> song
                                 }
                                 if (controller.mediaItemCount == 0) {
                                     controller.playSongs(listOf(resolved), 0)
@@ -233,10 +236,12 @@ fun TvSongActionMenuDialog(
                     onClick = {
                         mediaController?.let { controller ->
                             TvQueueActionScope.launch {
-                                val resolved = if (AppleMusicTvRepository.isAppleSong(song)) {
-                                    AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
-                                } else {
-                                    song
+                                val resolved = when {
+                                    AppleMusicTvRepository.isAppleSong(song) ->
+                                        AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
+                                    SpotifyTvRepository.isSpotifySong(song) ->
+                                        SpotifyTvRepository.resolveSingleSong(song) ?: return@launch
+                                    else -> song
                                 }
                                 if (controller.mediaItemCount == 0) {
                                     controller.playSongs(listOf(resolved), 0)
@@ -272,10 +277,12 @@ fun TvSongActionMenuDialog(
                         val controller = mediaController
                         if (controller != null) {
                             TvQueueActionScope.launch {
-                                val resolved = if (AppleMusicTvRepository.isAppleSong(song)) {
-                                    AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
-                                } else {
-                                    song
+                                val resolved = when {
+                                    AppleMusicTvRepository.isAppleSong(song) ->
+                                        AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
+                                    SpotifyTvRepository.isSpotifySong(song) ->
+                                        SpotifyTvRepository.resolveSingleSong(song) ?: return@launch
+                                    else -> song
                                 }
                                 controller.startStation(resolved)
                             }

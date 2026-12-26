@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
 import com.music.bitchord.data.apple.AppleMusicTvRepository
+import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.spotify.SpotifyTvRepository
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
@@ -67,6 +69,11 @@ fun TvHomeScreen(
     var appleHomeState by remember { mutableStateOf<UiState<List<HomeShelf>>>(UiState.Loading) }
     var appleReloadTick by remember { mutableIntStateOf(0) }
 
+    val spotifyToken by AppSettings.spotifySpdcToken.collectAsState()
+    val spotifySyncEpoch by SpotifyTvRepository.syncEpoch.collectAsState()
+    var spotifyHomeState by remember { mutableStateOf<UiState<List<HomeShelf>>>(UiState.Loading) }
+    var spotifyReloadTick by remember { mutableIntStateOf(0) }
+
     LaunchedEffect(musicSource, appleToken, appleStorefront, appleSyncEpoch, appleReloadTick) {
         if (musicSource == TvMusicSource.APPLE_MUSIC) {
             if (appleHomeState !is UiState.Success) {
@@ -83,17 +90,37 @@ fun TvHomeScreen(
         }
     }
 
-    val activeState = if (musicSource == TvMusicSource.APPLE_MUSIC) appleHomeState else ytHomeState
+    LaunchedEffect(musicSource, spotifyToken, spotifySyncEpoch, spotifyReloadTick) {
+        if (musicSource == TvMusicSource.SPOTIFY) {
+            if (spotifyHomeState !is UiState.Success) {
+                spotifyHomeState = UiState.Loading
+            }
+            SpotifyTvRepository.loadHome().fold(
+                onSuccess = { spotifyHomeState = UiState.Success(it) },
+                onFailure = {
+                    if (spotifyHomeState !is UiState.Success) {
+                        spotifyHomeState = UiState.Error(it.message ?: "Unable to load Spotify Home.")
+                    }
+                },
+            )
+        }
+    }
+
+    val activeState = when (musicSource) {
+        TvMusicSource.APPLE_MUSIC -> appleHomeState
+        TvMusicSource.SPOTIFY -> spotifyHomeState
+        TvMusicSource.YOUTUBE_MUSIC -> ytHomeState
+    }
 
     when (val state = activeState) {
         is UiState.Loading -> TvShelvesLoading(modifier)
         is UiState.Error -> TvErrorState(
             message = state.message,
             onRetry = {
-                if (musicSource == TvMusicSource.APPLE_MUSIC) {
-                    appleReloadTick++
-                } else {
-                    viewModel.refresh(MainViewModel.Feed.HOME)
+                when (musicSource) {
+                    TvMusicSource.APPLE_MUSIC -> appleReloadTick++
+                    TvMusicSource.SPOTIFY -> spotifyReloadTick++
+                    TvMusicSource.YOUTUBE_MUSIC -> viewModel.refresh(MainViewModel.Feed.HOME)
                 }
             },
             modifier = modifier,
@@ -102,10 +129,10 @@ fun TvHomeScreen(
             if (state.data.isEmpty()) {
                 TvEmptyState(
                     title = "Nothing Here Yet",
-                    message = if (musicSource == TvMusicSource.APPLE_MUSIC) {
-                        "Sign in to Apple Music in Settings, or check your connection."
-                    } else {
-                        "Sign in from Settings, or check your connection, to see your recommendations."
+                    message = when (musicSource) {
+                        TvMusicSource.APPLE_MUSIC -> "Sign in to Apple Music in Settings, or check your connection."
+                        TvMusicSource.SPOTIFY -> "Sign in to Spotify in Settings (or tap the top-right account icon) to load your playlists, Liked Songs, and suggestions."
+                        TvMusicSource.YOUTUBE_MUSIC -> "Sign in from Settings, or check your connection, to see your recommendations."
                     },
                     modifier = modifier,
                 )
@@ -116,10 +143,12 @@ fun TvHomeScreen(
                     onNearEnd = if (musicSource == TvMusicSource.YOUTUBE_MUSIC) ({ viewModel.loadMoreHome() }) else null,
                     onPlaySong = { song ->
                         scope.launch {
-                            val playable = if (AppleMusicTvRepository.isAppleSong(song)) {
-                                AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
-                            } else {
-                                song
+                            val playable = when {
+                                AppleMusicTvRepository.isAppleSong(song) ->
+                                    AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
+                                SpotifyTvRepository.isSpotifySong(song) ->
+                                    SpotifyTvRepository.resolveSingleSong(song) ?: return@launch
+                                else -> song
                             }
                             mediaController?.playSongs(listOf(playable), 0)
                             onNavigateToNowPlaying()

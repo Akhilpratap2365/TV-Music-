@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.session.MediaController
 import com.music.bitchord.data.apple.AppleMusicTvRepository
+import com.music.bitchord.data.spotify.SpotifyTvRepository
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.Song
@@ -83,23 +84,26 @@ fun TvDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val isApple = AppleMusicTvRepository.isAppleBrowseId(browseId)
+    val isSpotify = SpotifyTvRepository.isSpotifyBrowseId(browseId)
     val detailStack by viewModel.detailStack.collectAsState()
     val ytPage = detailStack.lastOrNull { it.browseId == browseId }
     val appleSyncEpoch by AppleMusicTvRepository.syncEpoch.collectAsState()
+    val spotifySyncEpoch by SpotifyTvRepository.syncEpoch.collectAsState()
     var applePage by remember(browseId) { mutableStateOf<DetailPage?>(null) }
-    var appleReloadTick by remember(browseId) { mutableIntStateOf(0) }
+    var spotifyPage by remember(browseId) { mutableStateOf<DetailPage?>(null) }
+    var externalReloadTick by remember(browseId) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     var menuSong by remember { mutableStateOf<Song?>(null) }
 
     val reopen: () -> Unit = {
-        if (isApple) {
-            appleReloadTick++
+        if (isApple || isSpotify) {
+            externalReloadTick++
         } else {
             viewModel.openDetail(browseId, initialTitle, initialSubtitle, initialThumbnailUrl, type)
         }
     }
 
-    LaunchedEffect(browseId, appleSyncEpoch, appleReloadTick) {
+    LaunchedEffect(browseId, appleSyncEpoch, spotifySyncEpoch, externalReloadTick) {
         if (isApple) {
             if (applePage == null) {
                 applePage = DetailPage(
@@ -130,21 +134,57 @@ fun TvDetailScreen(
                     )
                 },
             )
+        } else if (isSpotify) {
+            if (spotifyPage == null) {
+                spotifyPage = DetailPage(
+                    browseId = browseId,
+                    title = initialTitle,
+                    subtitle = initialSubtitle,
+                    thumbnailUrl = initialThumbnailUrl,
+                    songs = UiState.Loading,
+                    type = type,
+                )
+            }
+            spotifyPage = SpotifyTvRepository.loadDetail(
+                browseId = browseId,
+                fallbackTitle = initialTitle,
+                fallbackSubtitle = initialSubtitle,
+                fallbackThumbnail = initialThumbnailUrl,
+                type = type,
+            ).fold(
+                onSuccess = { it },
+                onFailure = {
+                    DetailPage(
+                        browseId = browseId,
+                        title = initialTitle,
+                        subtitle = initialSubtitle,
+                        thumbnailUrl = initialThumbnailUrl,
+                        songs = UiState.Error(it.message ?: "Unable to load Spotify page."),
+                        type = type,
+                    )
+                },
+            )
         } else if (ytPage == null) {
             viewModel.openDetail(browseId, initialTitle, initialSubtitle, initialThumbnailUrl, type)
         }
     }
 
-    val page = if (isApple) applePage else ytPage
+    val page = when {
+        isApple -> applePage
+        isSpotify -> spotifyPage
+        else -> ytPage
+    }
 
     val playWithShuffle: (List<Song>, Int, Boolean) -> Unit = { songs, index, enableShuffle ->
         scope.launch {
             val c = mediaController ?: return@launch
             if (songs.isEmpty()) return@launch
-            val (readySongs, readyIndex) = if (isApple || songs.any { AppleMusicTvRepository.isAppleSong(it) }) {
-                AppleMusicTvRepository.resolvePlayableQueue(songs, index)
-            } else {
-                songs to index
+            val (readySongs, readyIndex) = when {
+                isApple || songs.any { AppleMusicTvRepository.isAppleSong(it) } ->
+                    AppleMusicTvRepository.resolvePlayableQueue(songs, index)
+                isSpotify || songs.any { SpotifyTvRepository.isSpotifySong(it) } ->
+                    SpotifyTvRepository.resolvePlayableQueue(songs, index)
+                else -> songs to index
             }
             if (readySongs.isEmpty()) return@launch
             val currentTimeline = (0 until c.mediaItemCount).map { idx ->

@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
 import com.music.bitchord.data.apple.AppleMusicTvRepository
+import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.spotify.SpotifyTvRepository
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.LibraryPage
@@ -75,6 +77,7 @@ fun TvLibraryScreen(
     onNavigateToNowPlaying: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenAppleMusicAccount: () -> Unit = onOpenAccount,
+    onOpenSpotifyAccount: () -> Unit = onOpenAccount,
     modifier: Modifier = Modifier,
 ) {
     TvChromePinned()
@@ -83,11 +86,18 @@ fun TvLibraryScreen(
     val ytLibraryState by viewModel.library.collectAsState()
     val appleToken by TvSettings.appleMusicUserToken.collectAsState()
     val appleSignedIn = appleToken.isNotBlank()
+    val spotifyToken by AppSettings.spotifySpdcToken.collectAsState()
+    val spotifySignedIn = spotifyToken.isNotBlank()
 
     val appleSyncEpoch by AppleMusicTvRepository.syncEpoch.collectAsState()
     var appleLibraryState by remember { mutableStateOf<UiState<LibraryPage>>(UiState.Loading) }
     var appleRecentState by remember { mutableStateOf<UiState<List<Song>>>(UiState.Loading) }
     var appleReloadTick by remember { mutableIntStateOf(0) }
+
+    val spotifySyncEpoch by SpotifyTvRepository.syncEpoch.collectAsState()
+    var spotifyLibraryState by remember { mutableStateOf<UiState<LibraryPage>>(UiState.Loading) }
+    var spotifyRecentState by remember { mutableStateOf<UiState<List<Song>>>(UiState.Loading) }
+    var spotifyReloadTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(musicSource, appleToken, appleSyncEpoch, appleReloadTick) {
         if (musicSource == TvMusicSource.APPLE_MUSIC && appleToken.isNotBlank()) {
@@ -112,14 +122,46 @@ fun TvLibraryScreen(
         }
     }
 
+    LaunchedEffect(musicSource, spotifyToken, spotifySyncEpoch, spotifyReloadTick) {
+        if (musicSource == TvMusicSource.SPOTIFY && spotifyToken.isNotBlank()) {
+            if (spotifyLibraryState !is UiState.Success) spotifyLibraryState = UiState.Loading
+            SpotifyTvRepository.loadLibrary().fold(
+                onSuccess = { spotifyLibraryState = UiState.Success(it) },
+                onFailure = {
+                    if (spotifyLibraryState !is UiState.Success) {
+                        spotifyLibraryState = UiState.Error(it.message ?: "Could not load Spotify library.")
+                    }
+                },
+            )
+            if (spotifyRecentState !is UiState.Success) spotifyRecentState = UiState.Loading
+            SpotifyTvRepository.loadRecentlyPlayed().fold(
+                onSuccess = { spotifyRecentState = UiState.Success(it) },
+                onFailure = {
+                    if (spotifyRecentState !is UiState.Success) {
+                        spotifyRecentState = UiState.Error(it.message ?: "Could not load Spotify recently played.")
+                    }
+                },
+            )
+        }
+    }
+
     val isApple = musicSource == TvMusicSource.APPLE_MUSIC
-    val signedIn = if (isApple) appleSignedIn else ytSignedIn
-    val libraryState = if (isApple) appleLibraryState else ytLibraryState
+    val isSpotify = musicSource == TvMusicSource.SPOTIFY
+    val signedIn = when (musicSource) {
+        TvMusicSource.APPLE_MUSIC -> appleSignedIn
+        TvMusicSource.SPOTIFY -> spotifySignedIn
+        TvMusicSource.YOUTUBE_MUSIC -> ytSignedIn
+    }
+    val libraryState = when (musicSource) {
+        TvMusicSource.APPLE_MUSIC -> appleLibraryState
+        TvMusicSource.SPOTIFY -> spotifyLibraryState
+        TvMusicSource.YOUTUBE_MUSIC -> ytLibraryState
+    }
     val library = (libraryState as? UiState.Success)?.data
     val scope = rememberCoroutineScope()
     var menuSong by remember { mutableStateOf<Song?>(null) }
 
-    val categories = remember(library, signedIn, isApple) {
+    val categories = remember(library, signedIn, musicSource) {
         buildList {
             add(LibraryCategory.RecentlyPlayed)
             if (signedIn && library != null) {
@@ -137,6 +179,12 @@ fun TvLibraryScreen(
             if (songs.isEmpty()) return@launch
             if (isApple || songs.any { AppleMusicTvRepository.isAppleSong(it) }) {
                 val (resolved, startIdx) = AppleMusicTvRepository.resolvePlayableQueue(songs, index)
+                if (resolved.isNotEmpty()) {
+                    mediaController?.playSongs(resolved, startIdx)
+                    onNavigateToNowPlaying()
+                }
+            } else if (isSpotify || songs.any { SpotifyTvRepository.isSpotifySong(it) }) {
+                val (resolved, startIdx) = SpotifyTvRepository.resolvePlayableQueue(songs, index)
                 if (resolved.isNotEmpty()) {
                     mediaController?.playSongs(resolved, startIdx)
                     onNavigateToNowPlaying()
@@ -172,9 +220,17 @@ fun TvLibraryScreen(
             if (!signedIn) {
                 item(key = "signin") {
                     TvListRow(
-                        title = if (isApple) "Sign In to Apple Music…" else "Sign In…",
+                        title = when (musicSource) {
+                            TvMusicSource.APPLE_MUSIC -> "Sign In to Apple Music…"
+                            TvMusicSource.SPOTIFY -> "Sign In to Spotify…"
+                            TvMusicSource.YOUTUBE_MUSIC -> "Sign In…"
+                        },
                         resting = Color.Transparent,
-                        onClick = if (isApple) onOpenAppleMusicAccount else onOpenAccount,
+                        onClick = when (musicSource) {
+                            TvMusicSource.APPLE_MUSIC -> onOpenAppleMusicAccount
+                            TvMusicSource.SPOTIFY -> onOpenSpotifyAccount
+                            TvMusicSource.YOUTUBE_MUSIC -> onOpenAccount
+                        },
                     )
                 }
             }
@@ -191,6 +247,12 @@ fun TvLibraryScreen(
                     message = "Sign in to load your Apple Music playlists, favorites, albums, and recently played tracks.",
                     action = { TvButton(text = "Sign In to Apple Music", onClick = onOpenAppleMusicAccount) },
                 )
+            } else if (isSpotify && !spotifySignedIn) {
+                TvEmptyState(
+                    title = "Connect Spotify",
+                    message = "Sign in to load your Spotify playlists, Liked Songs, albums, artists, and recently played tracks.",
+                    action = { TvButton(text = "Sign In to Spotify", onClick = onOpenSpotifyAccount) },
+                )
             } else {
                 when (selected) {
                     LibraryCategory.RecentlyPlayed -> if (isApple) {
@@ -199,6 +261,16 @@ fun TvLibraryScreen(
                             is UiState.Error -> TvErrorState(message = state.message, onRetry = { appleReloadTick++ })
                             is UiState.Success -> if (state.data.isEmpty()) {
                                 TvEmptyState(title = "Nothing Played Yet", message = "Songs you play on Apple Music show up here.")
+                            } else {
+                                TvLibrarySongs(state.data, playerState.song?.videoId, playerState.isPlaying, play) { menuSong = it }
+                            }
+                        }
+                    } else if (isSpotify) {
+                        when (val state = spotifyRecentState) {
+                            UiState.Loading -> TvPaneLoading()
+                            is UiState.Error -> TvErrorState(message = state.message, onRetry = { spotifyReloadTick++ })
+                            is UiState.Success -> if (state.data.isEmpty()) {
+                                TvEmptyState(title = "Nothing Played Yet", message = "Songs you play on Spotify show up here.")
                             } else {
                                 TvLibrarySongs(state.data, playerState.song?.videoId, playerState.isPlaying, play) { menuSong = it }
                             }
@@ -237,7 +309,13 @@ fun TvLibraryScreen(
                     when (val state = libraryState) {
                         is UiState.Error -> TvLibraryBanner(
                             message = state.message,
-                            onRetry = { if (isApple) appleReloadTick++ else viewModel.loadLibrary() },
+                            onRetry = {
+                                when (musicSource) {
+                                    TvMusicSource.APPLE_MUSIC -> appleReloadTick++
+                                    TvMusicSource.SPOTIFY -> spotifyReloadTick++
+                                    TvMusicSource.YOUTUBE_MUSIC -> viewModel.loadLibrary()
+                                }
+                            },
                         )
                         else -> Unit
                     }

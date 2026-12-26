@@ -43,6 +43,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.music.bitchord.data.apple.AppleMusicTvRepository
+import com.music.bitchord.data.spotify.SpotifyTvRepository
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -71,6 +72,7 @@ import androidx.compose.ui.zIndex
 import androidx.media3.session.MediaController
 import com.music.bitchord.R
 import com.music.bitchord.data.model.BrowseType
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.TvMusicSource
 import com.music.bitchord.data.settings.TvSettings
 import android.app.Activity
@@ -103,6 +105,7 @@ import com.music.bitchord.ui.tv.components.tvLift
 import com.music.bitchord.ui.tv.components.tvPlatter
 import com.music.bitchord.ui.tv.dialogs.TvAccountDialog
 import com.music.bitchord.ui.tv.dialogs.TvAppleMusicSignInDialog
+import com.music.bitchord.ui.tv.dialogs.TvSpotifySignInDialog
 import com.music.bitchord.ui.tv.dialogs.TvUpdateDialog
 import com.music.bitchord.ui.tv.display.TvRefreshRateController
 import com.music.bitchord.ui.tv.player.TvNowPlayingScreen
@@ -160,8 +163,9 @@ fun TvApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && AppleMusicTvRepository.isSignedIn) {
-                AppleMusicTvRepository.requestSync()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (AppleMusicTvRepository.isSignedIn) AppleMusicTvRepository.requestSync()
+                if (SpotifyTvRepository.isSignedIn) SpotifyTvRepository.requestSync()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -288,10 +292,12 @@ fun TvApp(
             }
         }
         TvAuthServer.onPlaySongAction = { song ->
-            val playable = if (AppleMusicTvRepository.isAppleSong(song)) {
-                withContext(Dispatchers.IO) { AppleMusicTvRepository.resolveSingleSong(song) }
-            } else {
-                song
+            val playable = when {
+                AppleMusicTvRepository.isAppleSong(song) ->
+                    withContext(Dispatchers.IO) { AppleMusicTvRepository.resolveSingleSong(song) }
+                SpotifyTvRepository.isSpotifySong(song) ->
+                    withContext(Dispatchers.IO) { SpotifyTvRepository.resolveSingleSong(song) }
+                else -> song
             }
             if (playable == null) {
                 TvCommandResult(TvCommandStatus.FAILED, "Could not resolve Apple Music track")
@@ -372,6 +378,7 @@ fun TvApp(
     var sessionAuthenticated by remember { mutableStateOf(!initialProfileLocked) }
     var showAccountDialog by remember { mutableStateOf(initialProfileLocked) }
     var showAppleMusicDialog by remember { mutableStateOf(false) }
+    var showSpotifyDialog by remember { mutableStateOf(false) }
 
     val currentActiveProfileId = remember(googleAccounts, activeAccountId, activeProfileId) {
         if (activeProfileId != null) {
@@ -444,6 +451,9 @@ fun TvApp(
                         onOpenAppleMusicAccount = {
                             showAppleMusicDialog = true
                         },
+                        onOpenSpotifyAccount = {
+                            showSpotifyDialog = true
+                        },
                         onRunSetupAgain = { isRunningSetup = true },
                     )
                     AnimatedVisibility(
@@ -484,8 +494,14 @@ fun TvApp(
             )
         }
 
+        if (showSpotifyDialog && !isRunningSetup) {
+            TvSpotifySignInDialog(
+                onDismiss = { showSpotifyDialog = false },
+            )
+        }
+
         val pendingUpdate = update
-        if (pendingUpdate != null && !updateDismissed && !isRunningSetup && !showAccountDialog && !showAppleMusicDialog) {
+        if (pendingUpdate != null && !updateDismissed && !isRunningSetup && !showAccountDialog && !showAppleMusicDialog && !showSpotifyDialog) {
             TvUpdateDialog(update = pendingUpdate, onDismiss = { updateDismissed = true })
         }
     }
@@ -529,6 +545,7 @@ private fun TvMainShell(
     onOpenNowPlaying: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenAppleMusicAccount: () -> Unit,
+    onOpenSpotifyAccount: () -> Unit,
     onRunSetupAgain: () -> Unit,
 ) {
     val chrome = remember { TvChrome() }
@@ -559,6 +576,8 @@ private fun TvMainShell(
         chrome.contentScrolled = false
         if (musicSource == TvMusicSource.APPLE_MUSIC && AppleMusicTvRepository.isSignedIn) {
             AppleMusicTvRepository.requestSync()
+        } else if (musicSource == TvMusicSource.SPOTIFY && SpotifyTvRepository.isSignedIn) {
+            SpotifyTvRepository.requestSync()
         }
     }
 
@@ -727,6 +746,7 @@ private fun TvMainShell(
                                     onNavigateToNowPlaying = openNowPlaying,
                                     onOpenAccount = onOpenAccount,
                                     onOpenAppleMusicAccount = onOpenAppleMusicAccount,
+                                    onOpenSpotifyAccount = onOpenSpotifyAccount,
                                 )
                                 TvDestination.SEARCH -> TvSearchScreen(
                                     viewModel = viewModel,
@@ -739,6 +759,7 @@ private fun TvMainShell(
                                     mediaController = mediaController,
                                     onOpenAccount = onOpenAccount,
                                     onOpenAppleMusicAccount = onOpenAppleMusicAccount,
+                                    onOpenSpotifyAccount = onOpenSpotifyAccount,
                                     onRunSetupAgain = onRunSetupAgain,
                                 )
                             }
@@ -800,10 +821,10 @@ private fun TvMainShell(
                 onSwitchSource = { TvSettings.toggleTvMusicSource() },
                 onOpenNowPlaying = openNowPlaying,
                 onOpenAccount = {
-                    if (musicSource == TvMusicSource.APPLE_MUSIC) {
-                        onOpenAppleMusicAccount()
-                    } else {
-                        onOpenAccount()
+                    when (musicSource) {
+                        TvMusicSource.APPLE_MUSIC -> onOpenAppleMusicAccount()
+                        TvMusicSource.SPOTIFY -> onOpenSpotifyAccount()
+                        TvMusicSource.YOUTUBE_MUSIC -> onOpenAccount()
                     }
                 },
                 modifier = Modifier
@@ -842,9 +863,10 @@ private fun TvTopBar(
     val account by viewModel.account.collectAsState()
     val signedIn by viewModel.signedIn.collectAsState()
     val appleToken by TvSettings.appleMusicUserToken.collectAsState()
+    val spotifyToken by AppSettings.spotifySpdcToken.collectAsState()
 
     val avatarUrl = remember(googleAccounts, activeAccountId, activeProfileId, account, musicSource) {
-        if (musicSource == TvMusicSource.APPLE_MUSIC) {
+        if (musicSource != TvMusicSource.YOUTUBE_MUSIC) {
             null
         } else {
             googleAccounts.firstOrNull { it.accountId == activeAccountId }
@@ -876,10 +898,10 @@ private fun TvTopBar(
             ) { source ->
                 Image(
                     painter = painterResource(
-                        if (source == TvMusicSource.APPLE_MUSIC) {
-                            R.drawable.ic_source_apple_music_dark
-                        } else {
-                            R.drawable.ic_source_yt_music_dark
+                        when (source) {
+                            TvMusicSource.YOUTUBE_MUSIC -> R.drawable.ic_source_yt_music_dark
+                            TvMusicSource.APPLE_MUSIC -> R.drawable.ic_source_apple_music_dark
+                            TvMusicSource.SPOTIFY -> R.drawable.ic_source_spotify_dark
                         },
                     ),
                     contentDescription = source.label,
@@ -898,7 +920,8 @@ private fun TvTopBar(
 
         TvAvatarButton(
             imageUrl = if (signedIn && musicSource == TvMusicSource.YOUTUBE_MUSIC) avatarUrl else null,
-            connectedDot = musicSource == TvMusicSource.APPLE_MUSIC && appleToken.isNotBlank(),
+            connectedDot = (musicSource == TvMusicSource.APPLE_MUSIC && appleToken.isNotBlank()) ||
+                (musicSource == TvMusicSource.SPOTIFY && spotifyToken.isNotBlank()),
             onClick = onOpenAccount,
             modifier = Modifier.align(Alignment.CenterEnd).then(downToContent),
         )
@@ -977,10 +1000,10 @@ private fun TvSourceSwitchButton(
     ) {
         Icon(
             imageVector = Icons.Rounded.SwapHoriz,
-            contentDescription = if (activeSource == TvMusicSource.APPLE_MUSIC) {
-                "Switch to YouTube Music"
-            } else {
-                "Switch to Apple Music"
+            contentDescription = when (activeSource) {
+                TvMusicSource.YOUTUBE_MUSIC -> "Switch to Apple Music"
+                TvMusicSource.APPLE_MUSIC -> "Switch to Spotify"
+                TvMusicSource.SPOTIFY -> "Switch to YouTube Music"
             },
             tint = tint,
             modifier = Modifier.size(16.dp),

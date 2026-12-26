@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
 import com.music.bitchord.data.apple.AppleMusicTvRepository
+import com.music.bitchord.data.spotify.SpotifyTvRepository
 import com.music.bitchord.data.model.BrowseItem
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.EntityType
@@ -83,6 +84,8 @@ fun TvSearchScreen(
 ) {
     val musicSource by TvSettings.tvMusicSource.collectAsState()
     val isApple = musicSource == TvMusicSource.APPLE_MUSIC
+    val isSpotify = musicSource == TvMusicSource.SPOTIFY
+    val isExternalSource = isApple || isSpotify
 
     val ytQuery by viewModel.query.collectAsState()
     val ytResultsState by viewModel.results.collectAsState()
@@ -96,6 +99,11 @@ fun TvSearchScreen(
     var appleResultsState by remember { mutableStateOf<UiState<List<SearchResult>>?>(null) }
     var appleSearchTick by remember { mutableIntStateOf(0) }
 
+    var spotifyQuery by remember { mutableStateOf("") }
+    var spotifyFilter by remember { mutableStateOf(SearchFilter.ALL) }
+    var spotifyResultsState by remember { mutableStateOf<UiState<List<SearchResult>>?>(null) }
+    var spotifySearchTick by remember { mutableIntStateOf(0) }
+
     LaunchedEffect(isApple, appleSearchTick, appleFilter) {
         if (isApple && appleSearchTick > 0 && appleQuery.isNotBlank()) {
             appleResultsState = UiState.Loading
@@ -106,9 +114,31 @@ fun TvSearchScreen(
         }
     }
 
-    val query = if (isApple) appleQuery else ytQuery
-    val filter = if (isApple) appleFilter else ytFilter
-    val resultsState = if (isApple) appleResultsState else ytResultsState
+    LaunchedEffect(isSpotify, spotifySearchTick, spotifyFilter) {
+        if (isSpotify && spotifySearchTick > 0 && spotifyQuery.isNotBlank()) {
+            spotifyResultsState = UiState.Loading
+            spotifyResultsState = SpotifyTvRepository.search(spotifyQuery, spotifyFilter).fold(
+                onSuccess = { UiState.Success(it) },
+                onFailure = { UiState.Error(it.message ?: "Spotify search failed.") },
+            )
+        }
+    }
+
+    val query = when (musicSource) {
+        TvMusicSource.APPLE_MUSIC -> appleQuery
+        TvMusicSource.SPOTIFY -> spotifyQuery
+        TvMusicSource.YOUTUBE_MUSIC -> ytQuery
+    }
+    val filter = when (musicSource) {
+        TvMusicSource.APPLE_MUSIC -> appleFilter
+        TvMusicSource.SPOTIFY -> spotifyFilter
+        TvMusicSource.YOUTUBE_MUSIC -> ytFilter
+    }
+    val resultsState = when (musicSource) {
+        TvMusicSource.APPLE_MUSIC -> appleResultsState
+        TvMusicSource.SPOTIFY -> spotifyResultsState
+        TvMusicSource.YOUTUBE_MUSIC -> ytResultsState
+    }
 
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
@@ -119,10 +149,12 @@ fun TvSearchScreen(
 
     val playSong: (Song) -> Unit = { song ->
         scope.launch {
-            val playable = if (AppleMusicTvRepository.isAppleSong(song)) {
-                AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
-            } else {
-                song
+            val playable = when {
+                AppleMusicTvRepository.isAppleSong(song) ->
+                    AppleMusicTvRepository.resolveSingleSong(song) ?: return@launch
+                SpotifyTvRepository.isSpotifySong(song) ->
+                    SpotifyTvRepository.resolveSingleSong(song) ?: return@launch
+                else -> song
             }
             mediaController?.playSongs(listOf(playable), 0)
             onNavigateToNowPlaying()
@@ -160,7 +192,7 @@ fun TvSearchScreen(
 
     val results = (resultsState as? UiState.Success)?.data
     val deduped = remember(results) { results?.deduplicated().orEmpty() }
-    if (!isApple && results != null && filter != SearchFilter.ALL) {
+    if (!isExternalSource && results != null && filter != SearchFilter.ALL) {
         val nearEnd by remember(listState) {
             derivedStateOf {
                 val info = listState.layoutInfo
@@ -186,26 +218,31 @@ fun TvSearchScreen(
                 TvTextField(
                     value = query,
                     onValueChange = { next ->
-                        if (isApple) {
-                            appleQuery = next
-                            if (next.isBlank()) appleResultsState = null
-                        } else {
-                            viewModel.onQueryChange(next)
+                        when (musicSource) {
+                            TvMusicSource.APPLE_MUSIC -> {
+                                appleQuery = next
+                                if (next.isBlank()) appleResultsState = null
+                            }
+                            TvMusicSource.SPOTIFY -> {
+                                spotifyQuery = next
+                                if (next.isBlank()) spotifyResultsState = null
+                            }
+                            TvMusicSource.YOUTUBE_MUSIC -> viewModel.onQueryChange(next)
                         }
                     },
-                    placeholder = if (isApple) {
-                        "Search Apple Music — Songs, Albums, Artists, Playlists"
-                    } else {
-                        "Search YouTube Music — Songs, Albums, Artists, Playlists"
+                    placeholder = when (musicSource) {
+                        TvMusicSource.APPLE_MUSIC -> "Search Apple Music — Songs, Albums, Artists, Playlists"
+                        TvMusicSource.SPOTIFY -> "Search Spotify — Songs, Albums, Artists, Playlists"
+                        TvMusicSource.YOUTUBE_MUSIC -> "Search YouTube Music — Songs, Albums, Artists, Playlists"
                     },
                     leadingIcon = Icons.Rounded.Search,
                     imeAction = ImeAction.Search,
                     onImeAction = {
                         keyboard?.hide()
-                        if (isApple) {
-                            if (appleQuery.isNotBlank()) appleSearchTick++
-                        } else {
-                            viewModel.submitSearch()
+                        when (musicSource) {
+                            TvMusicSource.APPLE_MUSIC -> if (appleQuery.isNotBlank()) appleSearchTick++
+                            TvMusicSource.SPOTIFY -> if (spotifyQuery.isNotBlank()) spotifySearchTick++
+                            TvMusicSource.YOUTUBE_MUSIC -> viewModel.submitSearch()
                         }
                     },
                     modifier = Modifier.widthIn(max = 576.dp),
@@ -217,10 +254,10 @@ fun TvSearchScreen(
                         selectedIndex = SearchFilters.indexOf(filter).coerceAtLeast(0),
                         onSelect = { idx ->
                             val picked = SearchFilters[idx]
-                            if (isApple) {
-                                appleFilter = picked
-                            } else {
-                                viewModel.onFilterChange(picked)
+                            when (musicSource) {
+                                TvMusicSource.APPLE_MUSIC -> appleFilter = picked
+                                TvMusicSource.SPOTIFY -> spotifyFilter = picked
+                                TvMusicSource.YOUTUBE_MUSIC -> viewModel.onFilterChange(picked)
                             }
                         },
                     )
@@ -230,7 +267,7 @@ fun TvSearchScreen(
         }
 
         when (val state = resultsState) {
-            null -> if (!isApple && query.isNotBlank() && suggestions.isNotEmpty()) {
+            null -> if (!isExternalSource && query.isNotBlank() && suggestions.isNotEmpty()) {
                 items(suggestions, key = { "suggest:$it" }) { suggestion ->
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         TvListRow(
