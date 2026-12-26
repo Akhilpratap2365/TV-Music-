@@ -9,6 +9,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import android.util.Log
+import com.music.bitchord.R
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.apple.AppleMusicTvRepository
 import com.music.bitchord.data.spotify.SpotifyTvRepository
@@ -47,6 +48,14 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 
+data class TvRemoteQueueItem(
+    val index: Int,
+    val videoId: String,
+    val title: String,
+    val artist: String,
+    val thumbnailUrl: String?,
+)
+
 data class TvRemoteStatus(
     val isPlaying: Boolean,
     val title: String,
@@ -54,6 +63,9 @@ data class TvRemoteStatus(
     val artworkUrl: String?,
     val currentPositionMs: Long,
     val durationMs: Long,
+    val repeatMode: Int = 0,
+    val shuffleEnabled: Boolean = false,
+    val upNext: List<TvRemoteQueueItem> = emptyList(),
 )
 
 data class TvLocalAddressInfo(
@@ -93,7 +105,7 @@ object TvAuthServer {
     private const val COMMAND_TIMEOUT_MS = 4_000L
     private const val SEARCH_TIMEOUT_MS = 8_000L
     private const val PLAY_TIMEOUT_MS = 12_000L
-    private const val SESSION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000L // 24-hour LAN session token
+    private const val SESSION_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000L // 7-day rolling LAN session token
     private const val MAX_REQUEST_LINE_BYTES = 2_048
     private const val MAX_HEADER_LINES = 64
     private const val MAX_HEADER_LINE_BYTES = 4_096
@@ -170,6 +182,21 @@ object TvAuthServer {
 
     @Volatile
     var onPlaySongAction: (suspend (Song) -> TvCommandResult)? = null
+
+    @Volatile
+    var onPlayNextSongAction: (suspend (Song) -> TvCommandResult)? = null
+
+    @Volatile
+    var onAddToQueueSongAction: (suspend (Song) -> TvCommandResult)? = null
+
+    @Volatile
+    var onExtraAction: (suspend (String) -> TvCommandResult)? = null
+
+    @Volatile
+    var onQueueEditAction: (suspend (String, Int, Int) -> TvCommandResult)? = null
+
+    @Volatile
+    private var cachedLogoPng: ByteArray? = null
 
     @Volatile
     var onKeyAction: (suspend (String) -> TvCommandResult)? = null
@@ -701,6 +728,16 @@ object TvAuthServer {
                 ""
             }
 
+            if ((path == "/logo.png" || path == "/favicon.ico") && method == "GET") {
+                val logoBytes = loadLogoPngBytes()
+                if (logoBytes != null) {
+                    sendBinaryResponse(output, 200, "OK", "image/png", logoBytes, "public, max-age=86400")
+                } else {
+                    sendJsonResponse(output, 404, "Not Found", """{"error":"Logo unavailable"}""")
+                }
+                return
+            }
+
             val localInfo = activeAddressInfo ?: getLocalAddressInfo(appContext)
             val sameSubnet = isClientOnSameSubnet(client.inetAddress, localInfo)
             val cookieToken = parseCookieHeader(headers["cookie"], "tv_session")
@@ -716,32 +753,35 @@ object TvAuthServer {
                     ?: cookieToken
             }
 
-            val allowDirectLanHtml = !path.startsWith("/api/") &&
-                method == "GET" &&
-                path in setOf("/", "/remote", "/listenbrainz", "/spotify") &&
-                providedToken.isNullOrBlank() &&
-                sameSubnet &&
-                !sessionRevoked
-
-            val isAuthorized = if (allowDirectLanHtml) {
+            // Same-LAN auto-heal: if phone and TV are on the same home Wi-Fi subnet and the user
+            // did not explicitly disconnect (sessionRevoked == false), never lock them out due to a
+            // stale cookie, old bookmark, or TV restart — roll the session token forward seamlessly.
+            val tokenValid = isTokenValid(providedToken)
+            val allowSameLanAutoHeal = sameSubnet && !sessionRevoked
+            val isAuthorized = if (tokenValid) {
+                sessionTokenIssuedAtMs = System.currentTimeMillis()
+                true
+            } else if (allowSameLanAutoHeal) {
                 if ((System.currentTimeMillis() - sessionTokenIssuedAtMs) > SESSION_TOKEN_TTL_MS) {
                     rotateSessionToken()
+                } else {
+                    sessionTokenIssuedAtMs = System.currentTimeMillis()
                 }
                 true
             } else {
-                isTokenValid(providedToken)
+                false
             }
 
             if (!isAuthorized) {
                 if (path.startsWith("/api/")) {
-                    sendJsonResponse(output, 401, "Unauthorized", """{"error":"Session expired or revoked. Rescan QR code on TV."}""")
+                    sendJsonResponse(output, 401, "Unauthorized", """{"error":"Session disconnected. Rescan QR code on TV."}""")
                 } else {
                     sendHtmlResponse(output, 401, "Unauthorized", getUnauthorizedHtml())
                 }
                 return
             }
 
-            val sessionCookieHeader = "tv_session=$sessionToken; Path=/; SameSite=Lax; Max-Age=86400"
+            val sessionCookieHeader = "tv_session=$sessionToken; Path=/; SameSite=Lax; Max-Age=604800"
 
             when {
                 // 1. API: Get Current Status (thread-safe immutable snapshot)
@@ -762,8 +802,22 @@ object TvAuthServer {
                             put("artworkUrl", status.artworkUrl ?: "")
                             put("currentPositionMs", status.currentPositionMs)
                             put("durationMs", status.durationMs)
+                            put("repeatMode", status.repeatMode)
+                            put("shuffleEnabled", status.shuffleEnabled)
+                            put("upNext", JSONArray().apply {
+                                status.upNext.forEach { s ->
+                                    put(JSONObject().apply {
+                                        put("index", s.index)
+                                        put("videoId", s.videoId)
+                                        put("title", s.title)
+                                        put("artist", s.artist)
+                                        put("thumbnailUrl", s.thumbnailUrl ?: "")
+                                    })
+                                }
+                            })
                             put("sameSubnet", sameSubnet)
                             put("tvIp", localInfo?.ip ?: "")
+                            put("sessionToken", sessionToken)
                         }
                         sendJsonResponse(output, 200, "OK", json.toString())
                     }
@@ -813,6 +867,11 @@ object TvAuthServer {
                             if (h == null) TvCommandResult(TvCommandStatus.UNAVAILABLE, "D-pad handler unavailable")
                             else runBlocking(Dispatchers.IO) { withTimeoutOrNull(COMMAND_TIMEOUT_MS) { h.invoke(action) } }
                         }
+                        "shuffle", "repeat", "vol_up", "vol_down", "vol_mute", "toggle_now_playing" -> {
+                            val h = onExtraAction
+                            if (h == null) TvCommandResult(TvCommandStatus.UNAVAILABLE, "Action handler unavailable")
+                            else runBlocking(Dispatchers.IO) { withTimeoutOrNull(COMMAND_TIMEOUT_MS) { h.invoke(action) } }
+                        }
                         else -> TvCommandResult(TvCommandStatus.INVALID, "Unknown action")
                     }
                     sendCommandResult(output, result)
@@ -855,7 +914,11 @@ object TvAuthServer {
                             } else {
                                 val arr = JSONArray()
                                 results.take(15).forEach { item ->
-                                    val song = (item as? SearchResult.Track)?.song
+                                    val song = when (item) {
+                                        is SearchResult.Track -> item.song
+                                        is SearchResult.TopTrack -> item.song
+                                        else -> null
+                                    }
                                     if (song != null) {
                                         val itemObj = JSONObject().apply {
                                             put("videoId", song.videoId)
@@ -896,6 +959,83 @@ object TvAuthServer {
                         withTimeoutOrNull(PLAY_TIMEOUT_MS) {
                             runCatching { handler.invoke(song) }
                                 .getOrElse { TvCommandResult(TvCommandStatus.FAILED, "Playback failed") }
+                        }
+                    }
+                    sendCommandResult(output, result)
+                }
+
+                // 5b. API: Play Next Song from Phone Search
+                path == "/api/play_next" && method == "POST" -> {
+                    val videoId = parseFormParam(requestBody, "videoId")
+                    if (videoId.isNullOrBlank()) {
+                        sendCommandResult(output, TvCommandResult(TvCommandStatus.INVALID, "Missing videoId"))
+                        return
+                    }
+                    val handler = onPlayNextSongAction
+                    if (handler == null) {
+                        sendCommandResult(output, TvCommandResult(TvCommandStatus.UNAVAILABLE, "TV player unavailable"))
+                        return
+                    }
+                    val title = (parseFormParam(requestBody, "title") ?: "Track").take(200)
+                    val artist = (parseFormParam(requestBody, "artist") ?: "").take(200)
+                    val thumb = parseFormParam(requestBody, "thumbnailUrl")
+                        ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+
+                    val song = Song(videoId = videoId, title = title, artist = artist, thumbnailUrl = thumb)
+                    val result = runBlocking(Dispatchers.IO) {
+                        withTimeoutOrNull(PLAY_TIMEOUT_MS) {
+                            runCatching { handler.invoke(song) }
+                                .getOrElse { TvCommandResult(TvCommandStatus.FAILED, "Could not queue track") }
+                        }
+                    }
+                    sendCommandResult(output, result)
+                }
+
+                // 5c. API: Add Song to Queue from Phone Search
+                path == "/api/add_queue" && method == "POST" -> {
+                    val videoId = parseFormParam(requestBody, "videoId")
+                    if (videoId.isNullOrBlank()) {
+                        sendCommandResult(output, TvCommandResult(TvCommandStatus.INVALID, "Missing videoId"))
+                        return
+                    }
+                    val handler = onAddToQueueSongAction
+                    if (handler == null) {
+                        sendCommandResult(output, TvCommandResult(TvCommandStatus.UNAVAILABLE, "TV player unavailable"))
+                        return
+                    }
+                    val title = (parseFormParam(requestBody, "title") ?: "Track").take(200)
+                    val artist = (parseFormParam(requestBody, "artist") ?: "").take(200)
+                    val thumb = parseFormParam(requestBody, "thumbnailUrl")
+                        ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+
+                    val song = Song(videoId = videoId, title = title, artist = artist, thumbnailUrl = thumb)
+                    val result = runBlocking(Dispatchers.IO) {
+                        withTimeoutOrNull(PLAY_TIMEOUT_MS) {
+                            runCatching { handler.invoke(song) }
+                                .getOrElse { TvCommandResult(TvCommandStatus.FAILED, "Could not add track to queue") }
+                        }
+                    }
+                    sendCommandResult(output, result)
+                }
+
+                // 5d. API: Reorder (shift), Remove, or Jump to a track in Up Next Queue
+                path == "/api/queue" && method == "POST" -> {
+                    val op = parseFormParam(requestBody, "op")?.trim().orEmpty()
+                    val fromIdx = parseFormParam(requestBody, "from")?.toIntOrNull()
+                    val toIdx = parseFormParam(requestBody, "to")?.toIntOrNull() ?: fromIdx ?: -1
+                    if (op !in setOf("move", "remove", "jump") || fromIdx == null || fromIdx < 0) {
+                        sendCommandResult(output, TvCommandResult(TvCommandStatus.INVALID, "Invalid queue command"))
+                        return
+                    }
+                    val handler = onQueueEditAction
+                    if (handler == null) {
+                        sendCommandResult(output, TvCommandResult(TvCommandStatus.UNAVAILABLE, "Queue control unavailable"))
+                        return
+                    }
+                    val result = runBlocking(Dispatchers.IO) {
+                        withTimeoutOrNull(COMMAND_TIMEOUT_MS) {
+                            runCatching { handler.invoke(op, fromIdx, toIdx) }
+                                .getOrElse { TvCommandResult(TvCommandStatus.FAILED, "Queue update failed") }
                         }
                     }
                     sendCommandResult(output, result)
@@ -1054,6 +1194,36 @@ object TvAuthServer {
         output.flush()
     }
 
+    private fun loadLogoPngBytes(): ByteArray? {
+        cachedLogoPng?.let { return it }
+        val ctx = appContext ?: return null
+        return runCatching {
+            ctx.resources.openRawResource(R.drawable.ic_tv_music_plus_logo).use { it.readBytes() }
+        }.getOrNull()?.also { cachedLogoPng = it }
+    }
+
+    private fun sendBinaryResponse(
+        output: OutputStream,
+        statusCode: Int,
+        statusText: String,
+        contentType: String,
+        bodyBytes: ByteArray,
+        cacheControl: String = "no-store",
+    ) {
+        val headers = buildString {
+            append("HTTP/1.1 ").append(statusCode).append(' ').append(statusText).append("\r\n")
+            append("Content-Type: ").append(contentType).append("\r\n")
+            append("Cache-Control: ").append(cacheControl).append("\r\n")
+            append("X-Content-Type-Options: nosniff\r\n")
+            append("Connection: close\r\n")
+            append("Content-Length: ").append(bodyBytes.size).append("\r\n")
+            append("\r\n")
+        }.toByteArray(StandardCharsets.US_ASCII)
+        output.write(headers)
+        output.write(bodyBytes)
+        output.flush()
+    }
+
     private fun parseCookieHeader(cookieHeader: String?, name: String): String? {
         if (cookieHeader.isNullOrBlank()) return null
         for (part in cookieHeader.split(";")) {
@@ -1114,16 +1284,21 @@ object TvAuthServer {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" href="/logo.png">
+<link rel="apple-touch-icon" href="/logo.png">
 <title>TV Music+ • Pairing Required</title>
 <style>
-body { background: #08080B; color: #FFF; font-family: -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; text-align: center; }
-.card { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 24px; padding: 28px; max-width: 380px; }
+body { background: #000000; color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; text-align: center; }
+.card { background: #0B0B0B; border: 1px solid #1A1A1A; border-radius: 24px; padding: 28px; max-width: 380px; }
+.logo-img { width: 52px; height: 52px; border-radius: 14px; object-fit: cover; margin-bottom: 14px; border: 1px solid #1E1E1E; }
 </style>
 </head>
 <body>
 <div class="card">
+  <img src="/logo.png" class="logo-img" alt="TV Music+" />
   <h1 style="font-size: 20px; margin-bottom: 10px;">Session Expired or Required</h1>
-  <p style="font-size: 14px; color: #B4B4C2;">Please scan the current QR code shown on your TV Music+ screen to start a fresh pairing or remote session.</p>
+  <p style="font-size: 14px; color: #BDBDC8;">Please scan the current QR code shown on your TV Music+ screen to start a fresh pairing or remote session.</p>
 </div>
 </body>
 </html>
@@ -1138,106 +1313,684 @@ body { background: #08080B; color: #FFF; font-family: -apple-system, sans-serif;
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>TV Music+ • Mobile Remote</title>
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="icon" type="image/png" href="/logo.png">
+<link rel="apple-touch-icon" href="/logo.png">
+<title>TV Music+ • Remote</title>
 <style>
+:root {
+  --bg: #000000;
+  --surface: #0A0A0C;
+  --surface-alt: #141417;
+  --surface-press: #242429;
+  --border: #1C1C20;
+  --border-strong: #2C2C32;
+  --platter: #FFFFFF;
+  --on-platter: #0C0C0E;
+  --text-primary: #FFFFFF;
+  --text-secondary: #BDBDC8;
+  --text-muted: #8A8A96;
+  --spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-body { background: #08080B; color: #FFF; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; min-height: 100vh; padding: 18px; display: flex; flex-direction: column; align-items: center; }
-.header { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 400px; padding: 10px 0 16px; }
-.header-left { display: flex; align-items: center; gap: 10px; }
-.logo-badge { width: 34px; height: 34px; border-radius: 50%; background: #FA2D48; display: flex; align-items: center; justify-content: center; font-size: 18px; }
-.header h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.4px; }
-.disconnect-btn { background: rgba(255,255,255,0.12); color: #DDD; border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
-.warn-banner { width: 100%; max-width: 400px; background: rgba(255, 180, 0, 0.16); border: 1px solid rgba(255, 180, 0, 0.4); color: #FFD97D; border-radius: 14px; padding: 10px 14px; font-size: 12px; line-height: 1.4; margin-bottom: 12px; }
-.card { width: 100%; max-width: 400px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); border-radius: 24px; padding: 20px; margin-bottom: 16px; backdrop-filter: blur(20px); }
+html, body { background: var(--bg); color: var(--text-primary); overscroll-behavior-y: none; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  min-height: 100vh;
+  padding: 16px 14px 86px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  overflow-x: hidden;
+}
+
+/* Subtle ambient album-art glow on top edge only — rest of screen stays true #000000 AMOLED */
+.ambient-wrap {
+  position: fixed;
+  top: -80px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 340px;
+  height: 240px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 0.65s var(--spring);
+}
+.ambient-wrap.visible { opacity: 0.32; }
+.ambient-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(68px) saturate(1.4);
+  border-radius: 50%;
+}
+
+.shell {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px 6px;
+  animation: fadeSlideUp 0.38s var(--spring) both;
+}
+.header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.logo-img {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #0E0E0E;
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+}
+.brand-text { display: flex; flex-direction: column; min-width: 0; }
+.header h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; line-height: 1.15; }
+.live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #30D158;
+  transition: background 0.25s ease;
+}
+.live-dot.offline { background: #FF9F0A; }
+
+.header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.pill-btn {
+  background: var(--surface-alt);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: transform 0.14s var(--spring), background 0.2s var(--spring), color 0.2s var(--spring), border-color 0.2s ease;
+}
+.pill-btn:active { transform: scale(0.92); background: var(--surface-press); }
+.pill-btn.active {
+  background: var(--platter);
+  color: var(--on-platter);
+  border-color: var(--platter);
+}
+
+.warn-banner {
+  background: rgba(255, 180, 0, 0.12);
+  border: 1px solid rgba(255, 180, 0, 0.35);
+  color: #FFD97D;
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.card {
+  background: rgba(11, 11, 13, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 18px;
+  animation: fadeSlideUp 0.42s var(--spring) both;
+}
+
+/* Now Playing Hero */
 .now-playing { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
-.art { width: 68px; height: 68px; border-radius: 14px; background: #222; object-fit: cover; box-shadow: 0 8px 20px rgba(0,0,0,0.5); }
+.art-wrap {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  background: #141417;
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: transform 0.35s var(--spring), box-shadow 0.35s var(--spring);
+}
+.art-wrap.playing {
+  transform: scale(1.02);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.8);
+}
+.art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.art.loaded { opacity: 1; }
+.art-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  color: var(--text-muted);
+}
+
 .info { flex: 1; min-width: 0; }
-.title { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.artist { font-size: 13px; color: #B0B0BC; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.progress-bar { width: 100%; height: 6px; background: rgba(255,255,255,0.2); border-radius: 3px; position: relative; margin: 12px 0 6px; cursor: pointer; }
-.progress-fill { height: 100%; background: #FA2D48; border-radius: 3px; width: 0%; transition: width 0.3s linear; }
-.time-row { display: flex; justify-content: space-between; font-size: 11px; color: #9A9AA8; }
-.transport-row { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 14px; }
-.btn { border: none; outline: none; background: rgba(255,255,255,0.15); color: #FFF; border-radius: 50%; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 18px; cursor: pointer; }
-.btn:active { transform: scale(0.92); }
-.btn-play { width: 60px; height: 60px; background: #FA2D48; font-size: 24px; box-shadow: 0 4px 18px rgba(250,45,72,0.4); }
-.dpad-card { width: 100%; max-width: 400px; display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 16px; }
-.dpad-row { display: flex; gap: 8px; }
-.dpad-btn { width: 72px; height: 54px; border-radius: 14px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15); color: #FFF; font-size: 16px; font-weight: bold; cursor: pointer; }
-.dpad-ok { background: #FA2D48; border-color: #FA2D48; }
-.search-card { width: 100%; max-width: 400px; }
-.search-input { width: 100%; height: 44px; border-radius: 14px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.18); color: #FFF; padding: 0 14px; font-size: 15px; outline: none; }
-.search-results { margin-top: 10px; max-height: 220px; overflow-y: auto; }
-.result-item { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; cursor: pointer; margin-bottom: 4px; }
-.result-item:hover { background: rgba(255,255,255,0.1); }
-.result-thumb { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: #222; }
+.title-row { display: flex; align-items: center; gap: 7px; }
+.title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.25px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.artist {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Smooth CSS equalizer bars (transform-only GPU composited) */
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.eq.on { opacity: 1; }
+.eq span {
+  width: 2.5px;
+  height: 100%;
+  background: var(--platter);
+  border-radius: 2px;
+  transform-origin: bottom;
+  animation: eqBounce 0.9s ease-in-out infinite alternate;
+}
+.eq span:nth-child(2) { animation-delay: 0.22s; animation-duration: 0.72s; }
+.eq span:nth-child(3) { animation-delay: 0.41s; animation-duration: 1.05s; }
+@keyframes eqBounce {
+  0% { transform: scaleY(0.22); }
+  100% { transform: scaleY(1); }
+}
+
+/* Scrubbable Progress Bar */
+.progress-hit {
+  padding: 8px 0;
+  cursor: pointer;
+  touch-action: none;
+}
+.progress-bar {
+  width: 100%;
+  height: 5px;
+  background: #222228;
+  border-radius: 999px;
+  position: relative;
+  overflow: visible;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--platter);
+  border-radius: 999px;
+  width: 0%;
+  position: relative;
+  transition: width 0.28s linear;
+}
+.progress-hit.dragging .progress-fill { transition: none; }
+.progress-knob {
+  position: absolute;
+  right: -6px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--platter);
+  transform: translateY(-50%) scale(0.75);
+  transition: transform 0.16s var(--spring);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+}
+.progress-hit.dragging .progress-knob { transform: translateY(-50%) scale(1.25); }
+.time-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+/* Transport Controls */
+.transport-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 14px;
+  padding: 0 4px;
+}
+.btn {
+  border: 1px solid var(--border-strong);
+  outline: none;
+  background: var(--surface-alt);
+  color: var(--text-primary);
+  border-radius: 50%;
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  cursor: pointer;
+  transition: transform 0.16s var(--spring), background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.btn:active { transform: scale(0.88); background: var(--surface-press); }
+.btn-sm {
+  width: 38px;
+  height: 38px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  background: transparent;
+  border-color: var(--border);
+}
+.btn-sm.active {
+  background: var(--platter);
+  color: var(--on-platter);
+  border-color: var(--platter);
+}
+.btn-play {
+  width: 62px;
+  height: 62px;
+  background: var(--platter);
+  color: var(--on-platter);
+  border-color: var(--platter);
+  font-size: 22px;
+  font-weight: 700;
+  box-shadow: 0 6px 22px rgba(255, 255, 255, 0.14);
+}
+.btn-play:active { transform: scale(0.9); background: #E5E5EA; }
+
+/* Quick TV Utility Strip (Volume + Fullscreen TV Player) */
+.util-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1.35fr;
+  gap: 7px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.util-btn {
+  height: 36px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: transform 0.14s var(--spring), background 0.15s ease, color 0.15s ease;
+}
+.util-btn:active { transform: scale(0.93); background: var(--surface-press); color: var(--text-primary); }
+
+.action-err {
+  margin-top: 8px;
+  text-align: center;
+  color: #FF6961;
+  font-size: 12px;
+  min-height: 0;
+}
+
+/* Segmented Mode Switcher (Search / Up Next / D-Pad) */
+.seg-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 4px;
+  position: relative;
+  animation: fadeSlideUp 0.45s var(--spring) both;
+}
+.seg-indicator {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 3);
+  height: calc(100% - 8px);
+  background: var(--platter);
+  border-radius: 12px;
+  transition: transform 0.28s var(--spring);
+  z-index: 0;
+}
+.seg-btn {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 9px 4px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: color 0.22s ease;
+}
+.seg-btn.active { color: var(--on-platter); }
+
+.tab-panel { display: none; }
+.tab-panel.active {
+  display: block;
+  animation: fadeSlideUp 0.28s var(--spring) both;
+}
+
+/* Search & Queue Controls */
+.search-bar { display: flex; gap: 8px; align-items: center; }
+.search-input {
+  flex: 1;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  padding: 0 14px;
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.search-input:focus { border-color: rgba(255, 255, 255, 0.65); background: #18181C; }
+.search-input::placeholder { color: var(--text-muted); }
+.search-go {
+  height: 44px;
+  padding: 0 15px;
+  border-radius: 14px;
+  background: var(--platter);
+  color: var(--on-platter);
+  border: none;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.14s var(--spring), background 0.15s ease;
+}
+.search-go:active { transform: scale(0.94); background: #E5E5EA; }
+
+.search-results {
+  margin-top: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.result-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px;
+  border-radius: 14px;
+  background: #050506;
+  border: 1px solid #17171B;
+  animation: fadeSlideUp 0.26s var(--spring) both;
+}
+.result-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+.result-main:active { opacity: 0.72; }
+.result-thumb {
+  width: 42px;
+  height: 42px;
+  border-radius: 9px;
+  object-fit: cover;
+  background: #161619;
+  flex-shrink: 0;
+}
 .result-text { flex: 1; min-width: 0; }
-.result-title { font-size: 13px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.result-sub { font-size: 11px; color: #9A9AA8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.status-note { padding: 10px; text-align: center; color: #6BE5FF; font-size: 13px; }
-.action-err { margin-top: 10px; text-align: center; color: #FF6B81; font-size: 12px; min-height: 16px; }
+.result-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.result-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row-actions { display: flex; gap: 5px; flex-shrink: 0; }
+.mini-btn {
+  background: var(--surface-alt);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 7px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.14s var(--spring), background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.mini-btn:active { transform: scale(0.9); background: var(--surface-press); }
+.mini-btn.done {
+  background: var(--platter);
+  color: var(--on-platter);
+  border-color: var(--platter);
+}
+.q-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--surface-alt);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.14s var(--spring), background 0.15s ease, opacity 0.15s ease;
+}
+.q-btn:active { transform: scale(0.88); background: var(--surface-press); }
+.q-btn:disabled { opacity: 0.28; cursor: default; }
+.q-btn.rm { color: #FF6961; border-color: rgba(255, 105, 97, 0.28); }
+.q-btn.rm:active { background: rgba(255, 105, 97, 0.2); }
+
+/* D-Pad */
+.dpad-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 18px; }
+.dpad-row { display: flex; gap: 10px; }
+.dpad-btn {
+  width: 78px;
+  height: 54px;
+  border-radius: 16px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s var(--spring), background 0.15s ease;
+}
+.dpad-btn:active { transform: scale(0.92); background: var(--surface-press); }
+.dpad-ok { background: var(--platter); border-color: var(--platter); color: var(--on-platter); }
+.dpad-ok:active { background: #E5E5EA; }
+
+.status-note { padding: 14px 10px; text-align: center; color: var(--text-muted); font-size: 13px; }
+
+/* Floating Bottom Toast */
+.float-toast {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--platter);
+  color: var(--on-platter);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 18px;
+  border-radius: 999px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 50;
+  max-width: 90vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 0.24s var(--spring), transform 0.28s var(--spring);
+}
+.float-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 </style>
 </head>
 <body>
-<div class="header">
-  <div class="header-left">
-    <div class="logo-badge">♪</div>
-    <h1>TV Music+ Remote</h1>
-  </div>
-  <button class="disconnect-btn" onclick="disconnectSession()">Disconnect</button>
-</div>
+<div id="ambientWrap" class="ambient-wrap"><img id="ambientImg" class="ambient-img" alt="" /></div>
 
-<div id="subnetWarn" class="warn-banner" style="$subnetWarningStyle">
-  Phone and TV appear to be on different subnets (e.g. Guest Wi-Fi or VPN). If controls disconnect, connect both to the same Wi-Fi network.
-</div>
-
-<div class="card">
-  <div class="now-playing">
-    <img id="trackArt" class="art" alt="" style="display:none;" />
-    <div class="info">
-      <div id="trackTitle" class="title">Loading TV...</div>
-      <div id="trackArtist" class="artist">Connecting to TV Music+</div>
+<div class="shell">
+  <div class="header">
+    <div class="header-left">
+      <img src="/logo.png" class="logo-img" alt="TV Music+" />
+      <div class="brand-text">
+        <h1>TV Music+</h1>
+        <div class="live-pill"><span id="liveDot" class="live-dot"></span><span id="liveText">Connected to TV</span></div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button id="notifBtn" class="pill-btn" onclick="toggleNotificationControls()" title="Enable Play/Pause in Phone Notification Panel">🔔 Notif</button>
+      <button class="pill-btn" onclick="disconnectSession()" title="Disconnect">✕</button>
     </div>
   </div>
-  <div class="progress-bar" id="pBar" onclick="handleSeek(event)">
-    <div class="progress-fill" id="pFill"></div>
+
+  <div id="subnetWarn" class="warn-banner" style="$subnetWarningStyle">
+    Phone and TV appear to be on different subnets. Connect both to the same Wi-Fi for fastest response.
   </div>
-  <div class="time-row">
-    <span id="tElapsed">0:00</span>
-    <span id="tRemain">-0:00</span>
+
+  <div class="card">
+    <div class="now-playing">
+      <div id="artWrap" class="art-wrap">
+        <div class="art-fallback">♪</div>
+        <img id="trackArt" class="art" alt="" />
+      </div>
+      <div class="info">
+        <div class="title-row">
+          <div id="trackTitle" class="title">Loading TV...</div>
+          <div id="eqBars" class="eq"><span></span><span></span><span></span></div>
+        </div>
+        <div id="trackArtist" class="artist">Connecting to TV Music+</div>
+      </div>
+    </div>
+
+    <div class="progress-hit" id="pHit">
+      <div class="progress-bar" id="pBar">
+        <div class="progress-fill" id="pFill"><div class="progress-knob"></div></div>
+      </div>
+    </div>
+    <div class="time-row">
+      <span id="tElapsed">0:00</span>
+      <span id="tRemain">-0:00</span>
+    </div>
+
+    <div class="transport-row">
+      <button class="btn btn-sm" id="shuffleBtn" title="Shuffle" onclick="sendAction('shuffle')">⇄</button>
+      <button class="btn" title="Previous" onclick="sendAction('prev')">⏮</button>
+      <button class="btn btn-play" id="playBtn" title="Play / Pause" onclick="sendAction('play_pause')">▶</button>
+      <button class="btn" title="Next" onclick="sendAction('next')">⏭</button>
+      <button class="btn btn-sm" id="repeatBtn" title="Repeat" onclick="sendAction('repeat')">↻</button>
+    </div>
+
+    <div class="util-row">
+      <button class="util-btn" onclick="sendAction('vol_down')">Vol −</button>
+      <button class="util-btn" onclick="sendAction('vol_mute')">Mute</button>
+      <button class="util-btn" onclick="sendAction('vol_up')">Vol +</button>
+      <button class="util-btn" onclick="sendAction('toggle_now_playing')">TV Player</button>
+    </div>
+    <div id="actionErr" class="action-err"></div>
   </div>
-  <div class="transport-row">
-    <button class="btn" title="Previous" onclick="sendAction('prev')">⏮</button>
-    <button class="btn btn-play" id="playBtn" title="Play / Pause" onclick="sendAction('play_pause')">▶</button>
-    <button class="btn" title="Next" onclick="sendAction('next')">⏭</button>
+
+  <div class="seg-bar">
+    <div id="segIndicator" class="seg-indicator"></div>
+    <button class="seg-btn active" onclick="switchTab(0)">Search</button>
+    <button class="seg-btn" onclick="switchTab(1)">Up Next</button>
+    <button class="seg-btn" onclick="switchTab(2)">TV D-Pad</button>
   </div>
-  <div id="actionErr" class="action-err"></div>
+
+  <div id="tab0" class="card tab-panel active">
+    <div class="search-bar">
+      <input type="text" class="search-input" id="sQuery" placeholder="Search songs to play or queue..." onkeydown="if(event.key==='Enter')searchMusic()" />
+      <button class="search-go" onclick="searchMusic()">Search</button>
+    </div>
+    <div class="search-results" id="sResults">
+      <div class="status-note">Search any track — tap to play now, or use <b>Next</b> / <b>Queue</b>.</div>
+    </div>
+  </div>
+
+  <div id="tab1" class="card tab-panel">
+    <div class="search-results" id="upNextList" style="margin-top:0;">
+      <div class="status-note">Nothing queued up next yet.</div>
+    </div>
+  </div>
+
+  <div id="tab2" class="card tab-panel">
+    <div class="dpad-card" style="padding:4px 0;">
+      <div class="dpad-row"><button class="dpad-btn" onclick="sendAction('key_up')">▲</button></div>
+      <div class="dpad-row">
+        <button class="dpad-btn" onclick="sendAction('key_left')">◀</button>
+        <button class="dpad-btn dpad-ok" onclick="sendAction('key_select')">OK</button>
+        <button class="dpad-btn" onclick="sendAction('key_right')">▶</button>
+      </div>
+      <div class="dpad-row"><button class="dpad-btn" onclick="sendAction('key_down')">▼</button></div>
+      <div class="dpad-row" style="margin-top: 6px;">
+        <button class="dpad-btn" style="width: 120px;" onclick="sendAction('key_back')">Back</button>
+      </div>
+    </div>
+  </div>
 </div>
 
-<div class="card dpad-card">
-  <div class="dpad-row"><button class="dpad-btn" onclick="sendAction('key_up')">▲</button></div>
-  <div class="dpad-row">
-    <button class="dpad-btn" onclick="sendAction('key_left')">◀</button>
-    <button class="dpad-btn dpad-ok" onclick="sendAction('key_select')">OK</button>
-    <button class="dpad-btn" onclick="sendAction('key_right')">▶</button>
-  </div>
-  <div class="dpad-row"><button class="dpad-btn" onclick="sendAction('key_down')">▼</button></div>
-  <div class="dpad-row" style="margin-top: 6px;">
-    <button class="dpad-btn" style="width: 110px;" onclick="sendAction('key_back')">Back</button>
-  </div>
-</div>
-
-<div class="card search-card">
-  <input type="text" class="search-input" id="sQuery" placeholder="Search song to play on TV..." onkeydown="if(event.key==='Enter')searchMusic()" />
-  <div class="search-results" id="sResults"></div>
-</div>
+<div id="floatToast" class="float-toast"></div>
 
 <script>
-const AUTH_TOKEN = "$safeToken";
+let AUTH_TOKEN = "$safeToken";
 const POLL_INTERVAL_MS = 1200;
 const STATUS_TIMEOUT_MS = 5000;
 
-// Strip session token from the browser address bar & history immediately
 try {
   if (window.location.search.indexOf('token=') !== -1) {
     window.history.replaceState(null, '', window.location.pathname);
@@ -1245,13 +1998,21 @@ try {
 } catch (_) {}
 
 let dur = 0;
+let lastArtUrl = '';
+let lastTrackKey = '';
+let lastUpNextSig = '';
 let statusInFlight = false;
 let statusTimer = null;
 let statusAbort = null;
 let activeSearchAbort = null;
+let toastTimer = null;
 let pageClosing = false;
 let sessionExpired = false;
 let consecutivePollErrors = 0;
+let isDraggingSeek = false;
+let dragPct = 0;
+let notifEnabled = false;
+let silentAudio = null;
 
 function safeHttpUrl(url) {
   if (typeof url !== 'string') return '';
@@ -1269,8 +2030,237 @@ function fmtTime(ms) {
   return m + ":" + (r < 10 ? "0" : "") + r;
 }
 
+function showToast(msg) {
+  const el = document.getElementById('floatToast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function switchTab(idx) {
+  const ind = document.getElementById('segIndicator');
+  if (ind) ind.style.transform = 'translateX(' + (idx * 100) + '%)';
+  document.querySelectorAll('.seg-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
+  [0, 1, 2].forEach(i => {
+    const p = document.getElementById('tab' + i);
+    if (p) p.classList.toggle('active', i === idx);
+  });
+}
+
+// Generate a tiny 1-second silent WAV in memory so Android Chrome can keep a real
+// MediaSession notification (Play/Pause + artwork) in the phone's notification panel.
+function createSilentWavUrl() {
+  const sampleRate = 8000;
+  const numSamples = sampleRate;
+  const buffer = new ArrayBuffer(44 + numSamples);
+  const view = new DataView(buffer);
+  const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples, true);
+  for (let i = 0; i < numSamples; i++) view.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+}
+
+function toggleNotificationControls() {
+  const btn = document.getElementById('notifBtn');
+  if (!('mediaSession' in navigator)) {
+    showToast('Notification controls not supported in this browser');
+    return;
+  }
+  if (!notifEnabled) {
+    if (!silentAudio) {
+      silentAudio = new Audio(createSilentWavUrl());
+      silentAudio.loop = true;
+      silentAudio.volume = 0.01;
+    }
+    silentAudio.play().then(() => {
+      notifEnabled = true;
+      if (btn) {
+        btn.classList.add('active');
+        btn.textContent = '🔔 On';
+      }
+      try {
+        navigator.mediaSession.setActionHandler('play', () => {
+          sendAction('play');
+          if (silentAudio && silentAudio.paused) silentAudio.play().catch(() => {});
+          navigator.mediaSession.playbackState = 'playing';
+        });
+        navigator.mediaSession.setActionHandler('pause', () => {
+          sendAction('pause');
+          navigator.mediaSession.playbackState = 'paused';
+        });
+        navigator.mediaSession.setActionHandler('previoustrack', () => sendAction('prev'));
+        navigator.mediaSession.setActionHandler('nexttrack', () => sendAction('next'));
+      } catch (_) {}
+      showToast('Notification panel controls enabled');
+      pollStatus();
+    }).catch(() => {
+      showToast('Tap again to allow notification controls');
+    });
+  } else {
+    notifEnabled = false;
+    if (silentAudio) {
+      silentAudio.pause();
+    }
+    if (btn) {
+      btn.classList.remove('active');
+      btn.textContent = '🔔 Notif';
+    }
+    try { navigator.mediaSession.playbackState = 'none'; } catch (_) {}
+    showToast('Notification controls turned off');
+  }
+}
+
+function syncMediaSession(data, safeArt) {
+  if (!notifEnabled || !('mediaSession' in navigator)) return;
+  try {
+    const key = (data.title || '') + '|' + (data.artist || '') + '|' + safeArt;
+    if (key !== lastTrackKey) {
+      lastTrackKey = key;
+      const artwork = safeArt
+        ? [{ src: safeArt, sizes: '512x512', type: 'image/jpeg' }]
+        : [{ src: '/logo.png', sizes: '512x512', type: 'image/png' }];
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: data.title || 'TV Music+',
+        artist: data.artist || 'Playing on TV',
+        album: 'TV Music+',
+        artwork: artwork
+      });
+    }
+    navigator.mediaSession.playbackState = data.isPlaying ? 'playing' : 'paused';
+  } catch (_) {}
+}
+
+function sendQueueEdit(op, fromIdx, toIdx, toastMsg) {
+  if (sessionExpired) return;
+  const body = new URLSearchParams();
+  body.set('op', op);
+  body.set('from', String(fromIdx));
+  if (typeof toIdx === 'number') body.set('to', String(toIdx));
+  fetch('/api/queue', {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/x-www-form-urlencoded' }),
+    body: body.toString()
+  })
+    .then(r => {
+      if (r.status === 401) { handleSessionExpired(); return; }
+      if (r.ok) {
+        lastUpNextSig = '';
+        if (toastMsg) showToast(toastMsg);
+        scheduleNextPoll(140);
+      } else {
+        showToast('Could not update queue');
+      }
+    })
+    .catch(() => showToast('Could not reach TV'));
+}
+
+function renderUpNext(list) {
+  const container = document.getElementById('upNextList');
+  if (!container) return;
+  const sig = JSON.stringify((list || []).map(x => x.index + '|' + x.videoId + '|' + x.title));
+  if (sig === lastUpNextSig) return;
+  lastUpNextSig = sig;
+  container.replaceChildren();
+  if (!Array.isArray(list) || list.length === 0) {
+    showResultStatus(container, 'Nothing queued up next yet.');
+    return;
+  }
+  list.forEach((item, idx) => {
+    const row = document.createElement('div');
+    row.className = 'result-item';
+    row.style.animationDelay = Math.min(idx * 22, 160) + 'ms';
+
+    const mainTap = document.createElement('div');
+    mainTap.className = 'result-main';
+    mainTap.addEventListener('click', () => {
+      sendQueueEdit('jump', item.index, item.index, 'Playing: ' + (item.title || 'track'));
+    });
+
+    const img = document.createElement('img');
+    img.className = 'result-thumb';
+    img.alt = '';
+    const thumbUrl = safeHttpUrl(item.thumbnailUrl);
+    if (thumbUrl) img.src = thumbUrl;
+
+    const textWrap = document.createElement('div');
+    textWrap.className = 'result-text';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'result-title';
+    titleEl.textContent = (idx + 1) + '. ' + (item.title || 'Track');
+
+    const subEl = document.createElement('div');
+    subEl.className = 'result-sub';
+    subEl.textContent = item.artist || '';
+
+    textWrap.appendChild(titleEl);
+    textWrap.appendChild(subEl);
+    mainTap.appendChild(img);
+    mainTap.appendChild(textWrap);
+
+    const actions = document.createElement('div');
+    actions.className = 'row-actions';
+
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button';
+    upBtn.className = 'q-btn';
+    upBtn.textContent = '↑';
+    upBtn.title = 'Move Up';
+    upBtn.disabled = idx === 0;
+    upBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (idx === 0) return;
+      sendQueueEdit('move', item.index, list[idx - 1].index, 'Moved up: ' + (item.title || 'track'));
+    });
+
+    const downBtn = document.createElement('button');
+    downBtn.type = 'button';
+    downBtn.className = 'q-btn';
+    downBtn.textContent = '↓';
+    downBtn.title = 'Move Down';
+    downBtn.disabled = idx === list.length - 1;
+    downBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (idx >= list.length - 1) return;
+      sendQueueEdit('move', item.index, list[idx + 1].index, 'Moved down: ' + (item.title || 'track'));
+    });
+
+    const rmBtn = document.createElement('button');
+    rmBtn.type = 'button';
+    rmBtn.className = 'q-btn rm';
+    rmBtn.textContent = '✕';
+    rmBtn.title = 'Remove from Queue';
+    rmBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sendQueueEdit('remove', item.index, item.index, 'Removed: ' + (item.title || 'track'));
+    });
+
+    actions.appendChild(upBtn);
+    actions.appendChild(downBtn);
+    actions.appendChild(rmBtn);
+    row.appendChild(mainTap);
+    row.appendChild(actions);
+    container.appendChild(row);
+  });
+}
+
 function scheduleNextPoll(delayMs) {
-  if (pageClosing || sessionExpired || document.hidden) return;
+  if (pageClosing || sessionExpired) return;
+  if (document.hidden && !notifEnabled) return;
   if (statusTimer) clearTimeout(statusTimer);
   statusTimer = setTimeout(pollStatus, delayMs);
 }
@@ -1294,7 +2284,9 @@ function cancelOutstandingRequests() {
 function handleSessionExpired() {
   sessionExpired = true;
   cancelOutstandingRequests();
-  document.getElementById('actionErr').textContent = 'Session expired or TV IP changed. Rescan QR code on TV.';
+  document.getElementById('liveDot').classList.add('offline');
+  document.getElementById('liveText').textContent = 'Disconnected';
+  document.getElementById('actionErr').textContent = 'Disconnected. Re-open Phone Remote QR on TV to reconnect.';
 }
 
 function disconnectSession() {
@@ -1303,7 +2295,8 @@ function disconnectSession() {
 }
 
 function pollStatus() {
-  if (pageClosing || sessionExpired || document.hidden || statusInFlight) return;
+  if (pageClosing || sessionExpired || statusInFlight) return;
+  if (document.hidden && !notifEnabled) return;
   statusInFlight = true;
   const controller = new AbortController();
   statusAbort = controller;
@@ -1318,33 +2311,65 @@ function pollStatus() {
       return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status));
     })
     .then(data => {
+      if (data.sessionToken && typeof data.sessionToken === 'string') {
+        AUTH_TOKEN = data.sessionToken;
+      }
       consecutivePollErrors = 0;
       document.getElementById('actionErr').textContent = '';
+      document.getElementById('liveDot').classList.remove('offline');
+      document.getElementById('liveText').textContent = data.isPlaying ? 'Playing on TV' : 'Connected to TV';
       document.getElementById('trackTitle').textContent = data.title || "No Song Playing";
       document.getElementById('trackArtist').textContent = data.artist || "TV Music+";
       document.getElementById('subnetWarn').style.display = data.sameSubnet === false ? 'block' : 'none';
+
       const art = document.getElementById('trackArt');
+      const artWrap = document.getElementById('artWrap');
+      const ambWrap = document.getElementById('ambientWrap');
+      const ambImg = document.getElementById('ambientImg');
       const safeArt = safeHttpUrl(data.artworkUrl);
-      if (safeArt) {
+      if (safeArt && safeArt !== lastArtUrl) {
+        lastArtUrl = safeArt;
+        art.classList.remove('loaded');
+        art.onload = () => art.classList.add('loaded');
         art.src = safeArt;
-        art.style.display = 'block';
-      } else {
+        ambImg.src = safeArt;
+        ambWrap.classList.add('visible');
+      } else if (!safeArt && lastArtUrl !== '') {
+        lastArtUrl = '';
+        art.classList.remove('loaded');
         art.removeAttribute('src');
-        art.style.display = 'none';
+        ambWrap.classList.remove('visible');
       }
+      artWrap.classList.toggle('playing', !!data.isPlaying);
+      document.getElementById('eqBars').classList.toggle('on', !!data.isPlaying);
       document.getElementById('playBtn').textContent = data.isPlaying ? '❚❚' : '▶';
+
+      const shufBtn = document.getElementById('shuffleBtn');
+      if (shufBtn) shufBtn.classList.toggle('active', !!data.shuffleEnabled);
+      const repBtn = document.getElementById('repeatBtn');
+      if (repBtn) {
+        const rm = data.repeatMode || 0;
+        repBtn.classList.toggle('active', rm !== 0);
+        repBtn.textContent = rm === 1 ? '↻1' : '↻';
+      }
+
       dur = data.durationMs || 0;
-      const pos = data.currentPositionMs || 0;
-      const pct = dur > 0 ? Math.min(100, Math.max(0, (pos / dur) * 100)) : 0;
-      document.getElementById('pFill').style.width = pct + '%';
-      document.getElementById('tElapsed').textContent = fmtTime(pos);
-      document.getElementById('tRemain').textContent = dur > 0 ? ('-' + fmtTime(Math.max(0, dur - pos))) : '--:--';
+      if (!isDraggingSeek) {
+        const pos = data.currentPositionMs || 0;
+        const pct = dur > 0 ? Math.min(100, Math.max(0, (pos / dur) * 100)) : 0;
+        document.getElementById('pFill').style.width = pct + '%';
+        document.getElementById('tElapsed').textContent = fmtTime(pos);
+        document.getElementById('tRemain').textContent = dur > 0 ? ('-' + fmtTime(Math.max(0, dur - pos))) : '--:--';
+      }
+      renderUpNext(data.upNext);
+      syncMediaSession(data, safeArt);
     })
     .catch(() => {
       if (!pageClosing && !sessionExpired) {
         consecutivePollErrors++;
         if (consecutivePollErrors >= 2) {
-          document.getElementById('actionErr').textContent = 'Reconnecting to TV...';
+          document.getElementById('liveDot').classList.add('offline');
+          document.getElementById('liveText').textContent = 'Reconnecting...';
         }
       }
     })
@@ -1352,7 +2377,8 @@ function pollStatus() {
       clearTimeout(timeoutId);
       if (statusAbort === controller) statusAbort = null;
       statusInFlight = false;
-      scheduleNextPoll(consecutivePollErrors >= 2 ? 2500 : POLL_INTERVAL_MS);
+      const nextDelay = document.hidden ? 3500 : (consecutivePollErrors >= 2 ? 2500 : POLL_INTERVAL_MS);
+      scheduleNextPoll(nextDelay);
     });
 }
 
@@ -1379,7 +2405,8 @@ function sendAction(act, params) {
           errEl.textContent = data.error || 'TV player unavailable for this action.';
         } else {
           errEl.textContent = '';
-          scheduleNextPoll(180);
+          if (data.detail) showToast(data.detail);
+          scheduleNextPoll(160);
         }
       });
     })
@@ -1388,19 +2415,55 @@ function sendAction(act, params) {
     });
 }
 
-function handleSeek(e) {
-  if (dur <= 0) return;
-  const rect = document.getElementById('pBar').getBoundingClientRect();
-  const pct = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-  const targetMs = Math.floor(pct * dur);
-  sendAction('seek', { ms: targetMs });
-}
+// Smooth touch + mouse scrub bar
+(function initScrub() {
+  const hit = document.getElementById('pHit');
+  const bar = document.getElementById('pBar');
+  if (!hit || !bar) return;
+  function updateVisual(clientX) {
+    if (dur <= 0) return;
+    const rect = bar.getBoundingClientRect();
+    dragPct = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    document.getElementById('pFill').style.width = (dragPct * 100) + '%';
+    const previewMs = Math.floor(dragPct * dur);
+    document.getElementById('tElapsed').textContent = fmtTime(previewMs);
+    document.getElementById('tRemain').textContent = '-' + fmtTime(Math.max(0, dur - previewMs));
+  }
+  hit.addEventListener('pointerdown', (e) => {
+    if (dur <= 0) return;
+    isDraggingSeek = true;
+    hit.classList.add('dragging');
+    hit.setPointerCapture(e.pointerId);
+    updateVisual(e.clientX);
+  });
+  hit.addEventListener('pointermove', (e) => {
+    if (!isDraggingSeek) return;
+    updateVisual(e.clientX);
+  });
+  const finishSeek = () => {
+    if (!isDraggingSeek) return;
+    isDraggingSeek = false;
+    hit.classList.remove('dragging');
+    if (dur > 0) sendAction('seek', { ms: Math.floor(dragPct * dur) });
+  };
+  hit.addEventListener('pointerup', finishSeek);
+  hit.addEventListener('pointercancel', finishSeek);
+})();
 
 function showResultStatus(container, message) {
   const note = document.createElement('div');
   note.className = 'status-note';
   note.textContent = message;
   container.replaceChildren(note);
+}
+
+function buildTrackBody(item, thumbUrl) {
+  const body = new URLSearchParams();
+  body.set('videoId', item.videoId || '');
+  body.set('title', item.title || 'Track');
+  body.set('artist', item.subtitle || '');
+  if (thumbUrl) body.set('thumbnailUrl', thumbUrl);
+  return body.toString();
 }
 
 function searchMusic() {
@@ -1428,9 +2491,13 @@ function searchMusic() {
         showResultStatus(container, 'No tracks found.');
         return;
       }
-      items.forEach(item => {
+      items.forEach((item, idx) => {
         const row = document.createElement('div');
         row.className = 'result-item';
+        row.style.animationDelay = Math.min(idx * 28, 220) + 'ms';
+
+        const mainTap = document.createElement('div');
+        mainTap.className = 'result-main';
 
         const img = document.createElement('img');
         img.className = 'result-thumb';
@@ -1451,20 +2518,15 @@ function searchMusic() {
 
         textWrap.appendChild(titleEl);
         textWrap.appendChild(subEl);
-        row.appendChild(img);
-        row.appendChild(textWrap);
+        mainTap.appendChild(img);
+        mainTap.appendChild(textWrap);
 
-        row.addEventListener('click', () => {
-          showResultStatus(container, 'Starting ' + (item.title || 'track') + ' on TV...');
-          const playBody = new URLSearchParams();
-          playBody.set('videoId', item.videoId || '');
-          playBody.set('title', item.title || 'Track');
-          playBody.set('artist', item.subtitle || '');
-          if (thumbUrl) playBody.set('thumbnailUrl', thumbUrl);
+        mainTap.addEventListener('click', () => {
+          showToast('Starting ' + (item.title || 'track') + '...');
           fetch('/api/play', {
             method: 'POST',
             headers: authHeaders({ 'Content-Type': 'application/x-www-form-urlencoded' }),
-            body: playBody.toString()
+            body: buildTrackBody(item, thumbUrl)
           })
             .then(r => {
               if (r.status === 401) {
@@ -1472,17 +2534,92 @@ function searchMusic() {
                 return;
               }
               if (r.ok) {
-                showResultStatus(container, 'Playing ' + (item.title || 'track') + ' on TV!');
+                showToast('Playing: ' + (item.title || 'track'));
                 scheduleNextPoll(250);
               } else {
-                showResultStatus(container, 'Could not resolve or start track on TV.');
+                showToast('Could not start track on TV');
+              }
+            })
+            .catch(() => showToast('Could not reach TV'));
+        });
+
+        const actions = document.createElement('div');
+        actions.className = 'row-actions';
+
+        const nextBtn = document.createElement('button');
+        nextBtn.type = 'button';
+        nextBtn.className = 'mini-btn';
+        nextBtn.textContent = 'Next';
+        nextBtn.title = 'Play Next on TV';
+        nextBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (nextBtn.disabled) return;
+          nextBtn.disabled = true;
+          nextBtn.textContent = '...';
+          fetch('/api/play_next', {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/x-www-form-urlencoded' }),
+            body: buildTrackBody(item, thumbUrl)
+          })
+            .then(r => {
+              if (r.status === 401) { handleSessionExpired(); return; }
+              if (r.ok) {
+                nextBtn.classList.add('done');
+                nextBtn.textContent = '✓ Next';
+                showToast('Playing next: ' + (item.title || 'track'));
+                scheduleNextPoll(350);
+              } else {
+                nextBtn.disabled = false;
+                nextBtn.textContent = 'Next';
+                showToast('Could not queue track');
               }
             })
             .catch(() => {
-              showResultStatus(container, 'Could not reach TV.');
+              nextBtn.disabled = false;
+              nextBtn.textContent = 'Next';
+              showToast('Could not reach TV');
             });
         });
 
+        const queueBtn = document.createElement('button');
+        queueBtn.type = 'button';
+        queueBtn.className = 'mini-btn';
+        queueBtn.textContent = '+ Queue';
+        queueBtn.title = 'Add to Queue on TV';
+        queueBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (queueBtn.disabled) return;
+          queueBtn.disabled = true;
+          queueBtn.textContent = '...';
+          fetch('/api/add_queue', {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/x-www-form-urlencoded' }),
+            body: buildTrackBody(item, thumbUrl)
+          })
+            .then(r => {
+              if (r.status === 401) { handleSessionExpired(); return; }
+              if (r.ok) {
+                queueBtn.classList.add('done');
+                queueBtn.textContent = '✓ Added';
+                showToast('Added to queue: ' + (item.title || 'track'));
+                scheduleNextPoll(350);
+              } else {
+                queueBtn.disabled = false;
+                queueBtn.textContent = '+ Queue';
+                showToast('Could not add to queue');
+              }
+            })
+            .catch(() => {
+              queueBtn.disabled = false;
+              queueBtn.textContent = '+ Queue';
+              showToast('Could not reach TV');
+            });
+        });
+
+        actions.appendChild(nextBtn);
+        actions.appendChild(queueBtn);
+        row.appendChild(mainTap);
+        row.appendChild(actions);
         container.appendChild(row);
       });
     })
@@ -1504,9 +2641,9 @@ window.addEventListener('beforeunload', () => {
   cancelOutstandingRequests();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
+  if (document.hidden && !notifEnabled) {
     cancelOutstandingRequests();
-  } else if (!pageClosing && !sessionExpired) {
+  } else if (!document.hidden && !pageClosing && !sessionExpired) {
     pollStatus();
   }
 });
@@ -1522,7 +2659,7 @@ pollStatus();
         val safeToken = escapeHtml(token)
         val safeError = error?.let { escapeHtml(it) }
         val subnetWarning = if (!sameSubnet) {
-            "<div style='background:rgba(255,180,0,0.16);border:1px solid rgba(255,180,0,0.4);color:#FFD97D;border-radius:12px;padding:10px 12px;font-size:12px;margin-bottom:14px;width:100%;max-width:460px;'>Phone and TV appear to be on different subnets. For best reliability, connect both devices to the same Wi-Fi network.</div>"
+            "<div style='background:rgba(255,180,0,0.12);border:1px solid rgba(255,180,0,0.35);color:#FFD97D;border-radius:12px;padding:10px 12px;font-size:12px;margin-bottom:14px;width:100%;max-width:460px;'>Phone and TV appear to be on different subnets. For best reliability, connect both devices to the same Wi-Fi network.</div>"
         } else {
             ""
         }
@@ -1532,23 +2669,27 @@ pollStatus();
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" href="/logo.png">
+<link rel="apple-touch-icon" href="/logo.png">
 <title>TV Music+ • 1-Tap Sign In</title>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: #08080B; color: #FFF; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; padding: 24px 16px; display: flex; flex-direction: column; align-items: center; }
-.card { width: 100%; max-width: 460px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 24px; padding: 24px; margin-bottom: 20px; backdrop-filter: blur(24px); }
-.btn-google { width: 100%; height: 52px; background: #FFFFFF; color: #000; border: none; border-radius: 16px; font-size: 16px; font-weight: 700; cursor: pointer; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; box-shadow: 0 4px 16px rgba(255,255,255,0.15); }
-.btn-primary { width: 100%; height: 50px; background: #FA2D48; color: #FFF; border: none; border-radius: 14px; font-size: 16px; font-weight: bold; cursor: pointer; text-decoration: none; display: flex; align-items: center; justify-content: center; margin-top: 12px; }
-textarea { width: 100%; height: 90px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.2); border-radius: 14px; color: #FFF; padding: 12px; font-size: 13px; font-family: monospace; margin-top: 10px; outline: none; }
-.step-box { background: rgba(255,255,255,0.05); border-radius: 14px; padding: 14px; margin-top: 14px; font-size: 13px; line-height: 1.5; color: #DDD; }
+body { background: #000000; color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; padding: 24px 16px; display: flex; flex-direction: column; align-items: center; }
+.card { width: 100%; max-width: 460px; background: #0B0B0B; border: 1px solid #1C1C1E; border-radius: 24px; padding: 24px; margin-bottom: 18px; }
+.logo-img { width: 54px; height: 54px; border-radius: 14px; object-fit: cover; margin: 0 auto 12px; display: block; border: 1px solid #2C2C2E; }
+.btn-google { width: 100%; height: 52px; background: #FFFFFF; color: #0C0C0E; border: none; border-radius: 16px; font-size: 16px; font-weight: 700; cursor: pointer; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; }
+.btn-primary { width: 100%; height: 50px; background: #FFFFFF; color: #0C0C0E; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; text-decoration: none; display: flex; align-items: center; justify-content: center; margin-top: 12px; }
+textarea { width: 100%; height: 90px; background: #141414; border: 1px solid #2C2C2E; border-radius: 14px; color: #FFFFFF; padding: 12px; font-size: 13px; font-family: monospace; margin-top: 10px; outline: none; }
+.step-box { background: #141414; border: 1px solid #1F1F22; border-radius: 14px; padding: 14px; margin-top: 14px; font-size: 13px; line-height: 1.5; color: #BDBDC8; }
 </style>
 </head>
 <body>
 $subnetWarning
 <div class="card" style="text-align: center;">
-  <div style="width: 52px; height: 52px; border-radius: 50%; background: #FA2D48; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; font-size: 24px;">♪</div>
+  <img src="/logo.png" class="logo-img" alt="TV Music+" />
   <h1 style="font-size: 22px; font-weight: 800; margin-bottom: 6px;">Sign In to TV Music+</h1>
-  <p style="font-size: 14px; color: #A0A0AB;">Fast &amp; easy login from your mobile phone</p>
+  <p style="font-size: 14px; color: #BDBDC8;">Fast &amp; easy login from your mobile phone</p>
 
   <div class="step-box" style="text-align: left; margin-top: 18px;">
     <strong>Option 1 (Fastest):</strong>
@@ -1567,8 +2708,8 @@ $subnetWarning
 
 <div class="card">
   <h2 style="font-size: 17px; font-weight: bold; margin-bottom: 8px;">Direct Session Submission</h2>
-  <p style="font-size: 13px; color: #AAA; line-height: 1.4;">Paste your YouTube Music session cookie / headers to immediately log in on TV:</p>
-  ${if (safeError != null) "<div style='color:#FF375F;font-size:13px;margin-top:8px;'>$safeError</div>" else ""}
+  <p style="font-size: 13px; color: #BDBDC8; line-height: 1.4;">Paste your YouTube Music session cookie / headers to immediately log in on TV:</p>
+  ${if (safeError != null) "<div style='color:#FF6961;font-size:13px;margin-top:8px;'>$safeError</div>" else ""}
   <form action="/submit" method="POST">
     <input type="hidden" name="token" value="$safeToken" />
     <textarea name="cookie" placeholder="Paste SAPISID / Session Cookie here..."></textarea>
@@ -1595,19 +2736,23 @@ try {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" href="/logo.png">
+<link rel="apple-touch-icon" href="/logo.png">
 <title>TV Music+ • Connected</title>
 <style>
-body { background: #08080B; color: #FFF; font-family: -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; text-align: center; }
-.card { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 24px; padding: 32px; max-width: 380px; }
-.btn { display: inline-block; background: #FA2D48; color: #FFF; padding: 12px 24px; border-radius: 14px; text-decoration: none; font-weight: bold; margin-top: 18px; }
+body { background: #000000; color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; text-align: center; }
+.card { background: #0B0B0B; border: 1px solid #1C1C1E; border-radius: 24px; padding: 32px; max-width: 380px; }
+.logo-img { width: 54px; height: 54px; border-radius: 14px; object-fit: cover; margin: 0 auto 14px; display: block; border: 1px solid #2C2C2E; }
+.btn { display: inline-block; background: #FFFFFF; color: #0C0C0E; padding: 12px 24px; border-radius: 14px; text-decoration: none; font-weight: 700; margin-top: 18px; }
 </style>
 </head>
 <body>
 <div class="card">
-  <div style="font-size: 48px; margin-bottom: 12px;">✅</div>
-  <h1 style="font-size: 22px; font-weight: bold; margin-bottom: 8px;">Paired Successfully!</h1>
-  <p style="font-size: 14px; color: #AAA;">Your TV Music+ is now connected. You can now use the mobile remote to control playback.</p>
-  <a href="/remote?token=$safeToken" class="btn">📱 Open TV Remote</a>
+  <img src="/logo.png" class="logo-img" alt="TV Music+" />
+  <h1 style="font-size: 22px; font-weight: bold; margin-bottom: 8px;">Paired Successfully</h1>
+  <p style="font-size: 14px; color: #BDBDC8;">Your TV Music+ is now connected. You can use the mobile remote to control playback.</p>
+  <a href="/remote?token=$safeToken" class="btn">Open TV Remote</a>
 </div>
 </body>
 </html>
@@ -1616,22 +2761,25 @@ body { background: #08080B; color: #FFF; font-family: -apple-system, sans-serif;
 
     private fun getListenBrainzHtml(token: String, error: String? = null, success: String? = null): String {
         val statusBanner = when {
-            !success.isNullOrBlank() -> "<div style=\"padding:12px;border-radius:10px;background:#143622;color:#7ef0a6;margin-bottom:14px;font-size:14px;\">${escapeHtml(success)}</div>"
-            !error.isNullOrBlank() -> "<div style=\"padding:12px;border-radius:10px;background:#3a1619;color:#ff8a93;margin-bottom:14px;font-size:14px;\">${escapeHtml(error)}</div>"
+            !success.isNullOrBlank() -> "<div style=\"padding:12px;border-radius:10px;background:#10291a;color:#7ef0a6;margin-bottom:14px;font-size:14px;\">${escapeHtml(success)}</div>"
+            !error.isNullOrBlank() -> "<div style=\"padding:12px;border-radius:10px;background:#2e1215;color:#ff8a93;margin-bottom:14px;font-size:14px;\">${escapeHtml(error)}</div>"
             else -> ""
         }
         return """<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
 <title>TV Music+ · ListenBrainz</title>
 <style>
-body{margin:0;background:#0a0a0c;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;display:flex;justify-content:center;padding:24px;}
-.card{width:100%;max-width:460px;background:#16161a;border:1px solid #2b2b32;border-radius:18px;padding:22px;}
-h1{margin:0 0 8px;font-size:20px;} p{color:#a1a1aa;font-size:14px;line-height:1.45;}
-input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #35353f;background:#0d0d10;color:#fff;font-size:15px;margin:10px 0 14px;}
-button{width:100%;padding:13px;border:0;border-radius:10px;background:#ffffff;color:#000;font-weight:700;font-size:15px;cursor:pointer;}
-a{color:#7cc4ff;}
+body{margin:0;background:#000000;color:#FFFFFF;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",Segoe UI,Roboto,sans-serif;display:flex;justify-content:center;padding:24px;}
+.card{width:100%;max-width:460px;background:#0B0B0B;border:1px solid #1C1C1E;border-radius:20px;padding:22px;}
+.head{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.logo-img{width:34px;height:34px;border-radius:9px;object-fit:cover;border:1px solid #2C2C2E;}
+h1{margin:0;font-size:20px;} p{color:#BDBDC8;font-size:14px;line-height:1.45;}
+input{width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #2C2C2E;background:#141414;color:#fff;font-size:15px;margin:10px 0 14px;}
+button{width:100%;padding:13px;border:0;border-radius:12px;background:#FFFFFF;color:#0C0C0E;font-weight:700;font-size:15px;cursor:pointer;}
+a{color:#FFFFFF;}
 </style></head><body><div class="card">
-<h1>Connect ListenBrainz</h1>
+<div class="head"><img src="/logo.png" class="logo-img" alt="TV Music+" /><h1>Connect ListenBrainz</h1></div>
 <p>1. Open <a href="https://listenbrainz.org/settings/" target="_blank" rel="noopener">listenbrainz.org/settings</a> on your phone and copy your <b>User Token</b>.<br>2. Paste it below to save it straight to TV Music+.</p>
 $statusBanner
 <form method="POST" action="/listenbrainz">
@@ -1647,22 +2795,25 @@ $statusBanner
 
     private fun getSpotifyAuthHtml(token: String, error: String? = null, success: String? = null): String {
         val statusBanner = when {
-            !success.isNullOrBlank() -> "<div style=\"padding:12px;border-radius:10px;background:#143622;color:#7ef0a6;margin-bottom:14px;font-size:14px;\">${escapeHtml(success)}</div>"
-            !error.isNullOrBlank() -> "<div style=\"padding:12px;border-radius:10px;background:#3a1619;color:#ff8a93;margin-bottom:14px;font-size:14px;\">${escapeHtml(error)}</div>"
+            !success.isNullOrBlank() -> "<div style=\"padding:12px;border-radius:10px;background:#10291a;color:#7ef0a6;margin-bottom:14px;font-size:14px;\">${escapeHtml(success)}</div>"
+            !error.isNullOrBlank() -> "<div style=\"padding:12px;border-radius:10px;background:#2e1215;color:#ff8a93;margin-bottom:14px;font-size:14px;\">${escapeHtml(error)}</div>"
             else -> ""
         }
         return """<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
 <title>TV Music+ · Connect Spotify</title>
 <style>
-body{margin:0;background:#0a0a0c;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;display:flex;justify-content:center;padding:24px;}
-.card{width:100%;max-width:460px;background:#16161a;border:1px solid #2b2b32;border-radius:18px;padding:22px;}
-h1{margin:0 0 8px;font-size:20px;color:#1ED760;} p{color:#a1a1aa;font-size:14px;line-height:1.45;}
-textarea{width:100%;height:90px;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #35353f;background:#0d0d10;color:#fff;font-size:14px;font-family:monospace;margin:10px 0 14px;}
-button{width:100%;padding:13px;border:0;border-radius:10px;background:#1ED760;color:#000;font-weight:700;font-size:15px;cursor:pointer;}
-a{color:#1ED760;}
+body{margin:0;background:#000000;color:#FFFFFF;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",Segoe UI,Roboto,sans-serif;display:flex;justify-content:center;padding:24px;}
+.card{width:100%;max-width:460px;background:#0B0B0B;border:1px solid #1C1C1E;border-radius:20px;padding:22px;}
+.head{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.logo-img{width:34px;height:34px;border-radius:9px;object-fit:cover;border:1px solid #2C2C2E;}
+h1{margin:0;font-size:20px;color:#FFFFFF;} p{color:#BDBDC8;font-size:14px;line-height:1.45;}
+textarea{width:100%;height:90px;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #2C2C2E;background:#141414;color:#fff;font-size:14px;font-family:monospace;margin:10px 0 14px;}
+button{width:100%;padding:13px;border:0;border-radius:12px;background:#FFFFFF;color:#0C0C0E;font-weight:700;font-size:15px;cursor:pointer;}
+a{color:#FFFFFF;}
 </style></head><body><div class="card">
-<h1>Connect Spotify to TV Music+</h1>
+<div class="head"><img src="/logo.png" class="logo-img" alt="TV Music+" /><h1>Connect Spotify to TV Music+</h1></div>
 <p>Paste your Spotify <b>sp_dc</b> cookie value from <a href="https://open.spotify.com" target="_blank" rel="noopener">open.spotify.com</a> to sync your playlists, Liked Songs, recently played, and suggestions.</p>
 $statusBanner
 <form method="POST" action="/spotify">

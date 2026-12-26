@@ -78,6 +78,7 @@ import com.music.bitchord.data.settings.TvSettings
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.media.AudioManager
 import android.view.KeyEvent
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -85,12 +86,15 @@ import androidx.compose.ui.platform.LocalContext
 import com.music.bitchord.playback.PlayerDeepLink
 import com.music.bitchord.playback.PlayerState
 import com.music.bitchord.playback.playSongs
+import com.music.bitchord.playback.toMediaItem
+import com.music.bitchord.playback.toSong
 import com.music.bitchord.ui.MainViewModel
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import com.music.bitchord.ui.tv.auth.TvAuthServer
 import com.music.bitchord.ui.tv.auth.TvCommandResult
 import com.music.bitchord.ui.tv.auth.TvCommandStatus
+import com.music.bitchord.ui.tv.auth.TvRemoteQueueItem
 import com.music.bitchord.ui.tv.auth.TvRemoteStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -213,6 +217,19 @@ fun TvApp(
     LaunchedEffect(playerState) {
         snapshotFlow {
             val song = playerState.song
+            val upNext = if (playerState.queue.isNotEmpty() && playerState.queueIndex in playerState.queue.indices) {
+                playerState.queue.drop(playerState.queueIndex + 1).take(15).mapIndexed { offset, s ->
+                    TvRemoteQueueItem(
+                        index = playerState.queueIndex + 1 + offset,
+                        videoId = s.videoId,
+                        title = s.title,
+                        artist = s.artist,
+                        thumbnailUrl = s.thumbnailUrl,
+                    )
+                }
+            } else {
+                emptyList()
+            }
             TvRemoteStatus(
                 isPlaying = playerState.isPlaying,
                 title = song?.title ?: "No Song Playing",
@@ -220,6 +237,9 @@ fun TvApp(
                 artworkUrl = song?.thumbnailUrl,
                 currentPositionMs = (playerState.position.positionMs / 1000L) * 1000L,
                 durationMs = playerState.durationMs,
+                repeatMode = playerState.repeatMode,
+                shuffleEnabled = latestController?.shuffleModeEnabled == true,
+                upNext = upNext,
             )
         }.collect { snapshot ->
             TvAuthServer.updatePlaybackStatus(snapshot)
@@ -323,7 +343,7 @@ fun TvApp(
                 else -> song
             }
             if (playable == null) {
-                TvCommandResult(TvCommandStatus.FAILED, "Could not resolve Apple Music track")
+                TvCommandResult(TvCommandStatus.FAILED, "Could not resolve track")
             } else {
                 withContext(Dispatchers.Main) {
                     val controller = latestController
@@ -331,6 +351,163 @@ fun TvApp(
                     controller.playSongs(listOf(playable), 0)
                     isNowPlayingOpen = true
                     TvCommandResult(TvCommandStatus.EXECUTED)
+                }
+            }
+        }
+        TvAuthServer.onPlayNextSongAction = { song ->
+            val playable = when {
+                AppleMusicTvRepository.isAppleSong(song) ->
+                    withContext(Dispatchers.IO) { AppleMusicTvRepository.resolveSingleSong(song) }
+                SpotifyTvRepository.isSpotifySong(song) ->
+                    withContext(Dispatchers.IO) { SpotifyTvRepository.resolveSingleSong(song) }
+                else -> song
+            }
+            if (playable == null) {
+                TvCommandResult(TvCommandStatus.FAILED, "Could not resolve track")
+            } else {
+                withContext(Dispatchers.Main) {
+                    val controller = latestController
+                        ?: return@withContext TvCommandResult(TvCommandStatus.UNAVAILABLE, "MediaController not connected")
+                    if (controller.mediaItemCount == 0) {
+                        controller.playSongs(listOf(playable), 0)
+                        isNowPlayingOpen = true
+                    } else {
+                        val timeline = (0 until controller.mediaItemCount)
+                            .map { idx -> controller.getMediaItemAt(idx).toSong() }
+                        val at = com.music.bitchord.playback.QueueCoordinator.findUserQueueInsertionIndex(
+                            timeline = timeline,
+                            currentIndex = controller.currentMediaItemIndex,
+                            isNext = true,
+                        )
+                        val queued = with(com.music.bitchord.playback.QueueCoordinator) {
+                            playable.copy(
+                                radioName = null,
+                                playbackSource = "Queue",
+                                playbackSourceType = com.music.bitchord.data.model.PlaybackSourceType.QUEUE,
+                                playbackSourceId = null,
+                            ).asQueueEntry(com.music.bitchord.data.model.QueueTier.USER_QUEUE)
+                        }
+                        controller.addMediaItem(at, queued.toMediaItem())
+                    }
+                    TvCommandResult(TvCommandStatus.EXECUTED)
+                }
+            }
+        }
+        TvAuthServer.onAddToQueueSongAction = { song ->
+            val playable = when {
+                AppleMusicTvRepository.isAppleSong(song) ->
+                    withContext(Dispatchers.IO) { AppleMusicTvRepository.resolveSingleSong(song) }
+                SpotifyTvRepository.isSpotifySong(song) ->
+                    withContext(Dispatchers.IO) { SpotifyTvRepository.resolveSingleSong(song) }
+                else -> song
+            }
+            if (playable == null) {
+                TvCommandResult(TvCommandStatus.FAILED, "Could not resolve track")
+            } else {
+                withContext(Dispatchers.Main) {
+                    val controller = latestController
+                        ?: return@withContext TvCommandResult(TvCommandStatus.UNAVAILABLE, "MediaController not connected")
+                    if (controller.mediaItemCount == 0) {
+                        controller.playSongs(listOf(playable), 0)
+                        isNowPlayingOpen = true
+                    } else {
+                        val timeline = (0 until controller.mediaItemCount)
+                            .map { idx -> controller.getMediaItemAt(idx).toSong() }
+                        val at = com.music.bitchord.playback.QueueCoordinator.findUserQueueInsertionIndex(
+                            timeline = timeline,
+                            currentIndex = controller.currentMediaItemIndex,
+                            isNext = false,
+                        )
+                        val queued = with(com.music.bitchord.playback.QueueCoordinator) {
+                            playable.copy(
+                                radioName = null,
+                                playbackSource = "Queue",
+                                playbackSourceType = com.music.bitchord.data.model.PlaybackSourceType.QUEUE,
+                                playbackSourceId = null,
+                            ).asQueueEntry(com.music.bitchord.data.model.QueueTier.USER_QUEUE)
+                        }
+                        controller.addMediaItem(at, queued.toMediaItem())
+                    }
+                    TvCommandResult(TvCommandStatus.EXECUTED)
+                }
+            }
+        }
+        TvAuthServer.onExtraAction = { action ->
+            withContext(Dispatchers.Main) {
+                when (action) {
+                    "shuffle" -> {
+                        val controller = latestController
+                            ?: return@withContext TvCommandResult(TvCommandStatus.UNAVAILABLE, "MediaController not connected")
+                        controller.shuffleModeEnabled = !controller.shuffleModeEnabled
+                        TvCommandResult(TvCommandStatus.EXECUTED, if (controller.shuffleModeEnabled) "Shuffle On" else "Shuffle Off")
+                    }
+                    "repeat" -> {
+                        val controller = latestController
+                            ?: return@withContext TvCommandResult(TvCommandStatus.UNAVAILABLE, "MediaController not connected")
+                        val nextMode = when (controller.repeatMode) {
+                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                            else -> Player.REPEAT_MODE_OFF
+                        }
+                        controller.repeatMode = nextMode
+                        val label = when (nextMode) {
+                            Player.REPEAT_MODE_ALL -> "Repeat All"
+                            Player.REPEAT_MODE_ONE -> "Repeat One"
+                            else -> "Repeat Off"
+                        }
+                        TvCommandResult(TvCommandStatus.EXECUTED, label)
+                    }
+                    "vol_up", "vol_down", "vol_mute" -> {
+                        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                            ?: return@withContext TvCommandResult(TvCommandStatus.UNAVAILABLE, "Audio service unavailable")
+                        val dir = when (action) {
+                            "vol_up" -> AudioManager.ADJUST_RAISE
+                            "vol_down" -> AudioManager.ADJUST_LOWER
+                            else -> AudioManager.ADJUST_TOGGLE_MUTE
+                        }
+                        runCatching {
+                            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI)
+                        }
+                        TvCommandResult(TvCommandStatus.EXECUTED)
+                    }
+                    "toggle_now_playing" -> {
+                        isNowPlayingOpen = !isNowPlayingOpen
+                        TvCommandResult(TvCommandStatus.EXECUTED)
+                    }
+                    else -> TvCommandResult(TvCommandStatus.INVALID, "Unknown action")
+                }
+            }
+        }
+        TvAuthServer.onQueueEditAction = { op, fromIndex, toIndex ->
+            withContext(Dispatchers.Main) {
+                val controller = latestController
+                    ?: return@withContext TvCommandResult(TvCommandStatus.UNAVAILABLE, "MediaController not connected")
+                val count = controller.mediaItemCount
+                val current = controller.currentMediaItemIndex
+                when (op) {
+                    "jump" -> {
+                        if (fromIndex !in 0 until count) {
+                            return@withContext TvCommandResult(TvCommandStatus.INVALID, "Track no longer in queue")
+                        }
+                        controller.seekToDefaultPosition(fromIndex)
+                        controller.play()
+                        TvCommandResult(TvCommandStatus.EXECUTED)
+                    }
+                    "move" -> {
+                        if (fromIndex <= current || toIndex <= current || fromIndex >= count || toIndex >= count || fromIndex == toIndex) {
+                            return@withContext TvCommandResult(TvCommandStatus.INVALID, "Cannot shift this track")
+                        }
+                        controller.moveMediaItem(fromIndex, toIndex)
+                        TvCommandResult(TvCommandStatus.EXECUTED)
+                    }
+                    "remove" -> {
+                        if (fromIndex <= current || fromIndex >= count) {
+                            return@withContext TvCommandResult(TvCommandStatus.INVALID, "Cannot remove this track")
+                        }
+                        controller.removeMediaItem(fromIndex)
+                        TvCommandResult(TvCommandStatus.EXECUTED)
+                    }
+                    else -> TvCommandResult(TvCommandStatus.INVALID, "Unknown queue op")
                 }
             }
         }
@@ -371,6 +548,10 @@ fun TvApp(
             TvAuthServer.onPreviousAction = null
             TvAuthServer.onSeekAction = null
             TvAuthServer.onPlaySongAction = null
+            TvAuthServer.onPlayNextSongAction = null
+            TvAuthServer.onAddToQueueSongAction = null
+            TvAuthServer.onExtraAction = null
+            TvAuthServer.onQueueEditAction = null
             TvAuthServer.onKeyAction = null
             TvAuthServer.stop()
         }
