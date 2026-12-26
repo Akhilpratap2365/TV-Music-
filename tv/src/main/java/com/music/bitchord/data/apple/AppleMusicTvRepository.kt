@@ -8,43 +8,44 @@ import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.LibraryPage
-import com.music.bitchord.data.model.MoodGenre
-import com.music.bitchord.data.model.MoodGenreSection
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.settings.TvSettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import okhttp3.Call
-import okhttp3.Callback
-import okhttp3.Response
-import java.io.IOException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
 import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Full Apple Music Catalog & User Library client for TV Music+.
@@ -52,14 +53,14 @@ import java.util.Locale
  * Uses Apple Music's anonymous web developer bearer token for catalog browsing,
  * charts, genres, and search, plus the user's `Media-User-Token` (when signed in)
  * to load personal Apple Music playlists, favorite/library songs, albums, artists,
- * and recently played history. Playback resolves each Apple Music track to a
- * lossless/high-quality stream while preserving Apple Music metadata and artwork.
+ * recommendations, and recently played history (merged live with local TV plays).
  */
 object AppleMusicTvRepository {
 
     private const val TAG = "AppleMusicTvRepo"
     private const val AMP_API = "https://amp-api.music.apple.com/v1"
     private const val WEB_PLAYER = "https://music.apple.com/us/browse"
+    private const val MAX_LOCAL_RECENTS = 30
     private const val USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
@@ -80,6 +81,57 @@ object AppleMusicTvRepository {
     private val _syncEpoch = MutableStateFlow(0L)
     val syncEpoch: StateFlow<Long> = _syncEpoch.asStateFlow()
 
+    private val _localRecentlyPlayed = MutableStateFlow<List<Song>>(emptyList())
+    val localRecentlyPlayed: StateFlow<List<Song>> = _localRecentlyPlayed.asStateFlow()
+
+    @Volatile
+    private var localRecentsLoaded = false
+
+    private fun ensureLocalRecentsLoaded(): List<Song> {
+        if (!localRecentsLoaded) {
+            synchronized(this) {
+                if (!localRecentsLoaded) {
+                    _localRecentlyPlayed.value = decodePersistedRecents(TvSettings.appleRecentJson.value)
+                    localRecentsLoaded = true
+                }
+            }
+        }
+        return _localRecentlyPlayed.value
+    }
+
+    /** Records a track played in Apple Music mode immediately so Home and Library Recently Played update live. */
+    fun recordPlayed(song: Song) {
+        if (song.title.isBlank()) return
+        synchronized(this) {
+            val current = ensureLocalRecentsLoaded()
+            val normKey = normalizeSongKey(song)
+            val updated = buildList {
+                add(song)
+                current.forEach { existing ->
+                    if (existing.videoId != song.videoId && normalizeSongKey(existing) != normKey) {
+                        add(existing)
+                    }
+                }
+            }.take(MAX_LOCAL_RECENTS)
+            _localRecentlyPlayed.value = updated
+            TvSettings.setAppleRecentJson(encodePersistedRecents(updated))
+        }
+    }
+
+    /** Merges local TV Apple Music playback history ahead of remote Apple Music recently-played tracks. */
+    fun mergeRecentlyPlayed(local: List<Song>, remote: List<Song>): List<Song> {
+        val seenIds = HashSet<String>()
+        val seenKeys = HashSet<String>()
+        return buildList {
+            (local + remote).forEach { song ->
+                val key = normalizeSongKey(song)
+                if (seenIds.add(song.videoId) && seenKeys.add(key)) {
+                    add(song)
+                }
+            }
+        }.take(MAX_LOCAL_RECENTS)
+    }
+
     /** Triggers an automatic fresh pull of Apple Music playlists, favorites, and home shelves. */
     fun requestSync() {
         _syncEpoch.value = System.currentTimeMillis()
@@ -98,54 +150,96 @@ object AppleMusicTvRepository {
 
     fun isAppleSong(song: Song): Boolean = song.videoId.startsWith("am:song:")
 
-    /** Loads Apple Music Home shelves: personal library/recommendations (if signed in) + storefront Top Charts. */
+    /**
+     * Loads all Apple Music Home shelves in parallel:
+     * Personal Playlists, Recently Played (local + remote), Favorite Songs,
+     * Personalized Recommendations, Saved Albums, plus Storefront Top Playlists, Top Songs, and Top Albums.
+     */
     suspend fun loadHome(): Result<List<HomeShelf>> = withContext(Dispatchers.IO) {
         runCatching {
             val bearer = developerToken() ?: error("Unable to connect to Apple Music.")
             val sf = storefront()
             val userToken = TvSettings.appleMusicUserToken.value.trim().takeIf { it.isNotBlank() }
-            val shelves = mutableListOf<HomeShelf>()
+            val localRecent = ensureLocalRecentsLoaded()
 
-            // 1. Personal Apple Music shelves when signed in
-            if (userToken != null) {
-                runCatching { fetchUserPlaylistsShelf(bearer, userToken) }.getOrNull()?.let {
-                    if (it.items.isNotEmpty()) shelves.add(it)
+            coroutineScope {
+                val playlistsDef = async {
+                    if (userToken != null) runCatching { fetchUserPlaylistsShelf(bearer, userToken) }.getOrNull() else null
                 }
-                runCatching { fetchRecentlyPlayedShelf(bearer, userToken) }.getOrNull()?.let {
-                    if (it.items.isNotEmpty()) shelves.add(it)
+                val remoteRecentDef = async {
+                    if (userToken != null) runCatching { fetchRecentlyPlayedSongs(bearer, userToken, 20) }.getOrDefault(emptyList()) else emptyList()
                 }
-                runCatching { fetchRecommendationsShelves(bearer, userToken) }.getOrNull()?.let {
-                    shelves.addAll(it)
+                val recsDef = async {
+                    if (userToken != null) runCatching { fetchRecommendationsShelves(bearer, userToken) }.getOrDefault(emptyList()) else emptyList()
                 }
+                val albumsDef = async {
+                    if (userToken != null) runCatching { fetchUserAlbumsShelf(bearer, userToken) }.getOrNull() else null
+                }
+                val chartsDef = async {
+                    val chartsUrl = "$AMP_API/catalog/$sf/charts".toHttpUrl().newBuilder()
+                        .addQueryParameter("types", "songs,albums,playlists")
+                        .addQueryParameter("limit", "20")
+                        .build()
+                        .toString()
+                    ampGet(chartsUrl, bearer, userToken)
+                }
+
+                val playlistsShelf = playlistsDef.await()
+                val remoteRecent = remoteRecentDef.await()
+                val recsShelves = recsDef.await()
+                val savedAlbumsShelf = albumsDef.await()
+                val chartsBody = chartsDef.await()
+
+                val favSongs = if (userToken != null) {
+                    runCatching { fetchUserFavoriteSongs(bearer, userToken, playlistsShelf) }.getOrDefault(emptyList())
+                } else {
+                    emptyList()
+                }
+
+                val mergedRecent = mergeRecentlyPlayed(localRecent, remoteRecent)
+                val shelves = mutableListOf<HomeShelf>()
+
+                if (playlistsShelf != null && playlistsShelf.items.isNotEmpty()) {
+                    shelves.add(playlistsShelf)
+                }
+                if (mergedRecent.isNotEmpty()) {
+                    shelves.add(HomeShelf(title = "Recently Played", items = mergedRecent.map { it.toShelfItem() }))
+                }
+                if (favSongs.isNotEmpty()) {
+                    shelves.add(HomeShelf(title = "Favorite Songs", items = favSongs.take(25).map { it.toShelfItem() }))
+                }
+                if (recsShelves.isNotEmpty()) {
+                    shelves.addAll(recsShelves)
+                }
+                if (savedAlbumsShelf != null && savedAlbumsShelf.items.isNotEmpty()) {
+                    shelves.add(savedAlbumsShelf)
+                }
+
+                if (chartsBody != null) {
+                    val root = json.parseToJsonElement(chartsBody).jsonObject
+                    val results = root["results"]?.jsonObject
+                    parseChartGroup(results?.get("playlists")?.jsonArray, "Top Playlists", BrowseType.PLAYLIST)?.let(shelves::add)
+                    parseChartGroup(results?.get("songs")?.jsonArray, "Top Songs", null)?.let(shelves::add)
+                    parseChartGroup(results?.get("albums")?.jsonArray, "Top Albums", BrowseType.ALBUM)?.let(shelves::add)
+                }
+
+                if (shelves.isEmpty()) error("No Apple Music shelves available right now.")
+                shelves
             }
-
-            // 2. Storefront Top Charts (Top Songs, Top Albums, Top Playlists)
-            val chartsUrl = "$AMP_API/catalog/$sf/charts".toHttpUrl().newBuilder()
-                .addQueryParameter("types", "songs,albums,playlists")
-                .addQueryParameter("limit", "20")
-                .build()
-                .toString()
-            val chartsBody = ampGet(chartsUrl, bearer, userToken)
-            if (chartsBody != null) {
-                val root = json.parseToJsonElement(chartsBody).jsonObject
-                val results = root["results"]?.jsonObject
-                parseChartGroup(results?.get("playlists")?.jsonArray, "Top Playlists", BrowseType.PLAYLIST)?.let(shelves::add)
-                parseChartGroup(results?.get("songs")?.jsonArray, "Top Songs", null)?.let(shelves::add)
-                parseChartGroup(results?.get("albums")?.jsonArray, "Top Albums", BrowseType.ALBUM)?.let(shelves::add)
-            }
-
-            if (shelves.isEmpty()) error("No Apple Music shelves available right now.")
-            shelves
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
-    /** Searches the full Apple Music catalog across songs, albums, artists, and playlists. */
+    /**
+     * Searches the full Apple Music catalog across songs, albums, artists, and playlists.
+     * Falls back seamlessly to catalog search if Apple Music's AMP API is temporarily unavailable.
+     */
     suspend fun search(query: String, filter: SearchFilter): Result<List<SearchResult>> = withContext(Dispatchers.IO) {
         runCatching {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return@runCatching emptyList()
-            val bearer = developerToken() ?: error("Unable to connect to Apple Music.")
+            val bearer = developerToken()
             val sf = storefront()
+            val userToken = TvSettings.appleMusicUserToken.value.trim().takeIf { it.isNotBlank() }
             val types = when (filter) {
                 SearchFilter.SONGS -> "songs"
                 SearchFilter.ALBUMS -> "albums"
@@ -153,33 +247,52 @@ object AppleMusicTvRepository {
                 SearchFilter.PLAYLISTS -> "playlists"
                 else -> "songs,albums,artists,playlists"
             }
-            val url = "$AMP_API/catalog/$sf/search".toHttpUrl().newBuilder()
-                .addQueryParameter("term", trimmed)
-                .addQueryParameter("types", types)
-                .addQueryParameter("limit", "20")
-                .build()
-                .toString()
-            val body = ampGet(url, bearer, null) ?: error("Apple Music search failed.")
-            val results = json.parseToJsonElement(body).jsonObject["results"]?.jsonObject ?: return@runCatching emptyList()
 
-            buildList {
-                val songs = results["songs"]?.jsonObject?.get("data")?.jsonArray.orEmpty()
-                    .mapNotNull { parseSong(it as? JsonObject) }
-                songs.forEachIndexed { idx, song ->
-                    add(if (idx == 0 && filter == SearchFilter.ALL) SearchResult.TopTrack(song) else SearchResult.Track(song))
+            val appleResults = if (!bearer.isNullOrBlank()) {
+                val url = "$AMP_API/catalog/$sf/search".toHttpUrl().newBuilder()
+                    .addQueryParameter("term", trimmed)
+                    .addQueryParameter("types", types)
+                    .addQueryParameter("limit", "20")
+                    .build()
+                    .toString()
+                val body = ampGet(url, bearer, userToken)
+                if (!body.isNullOrBlank()) {
+                    val results = json.parseToJsonElement(body).jsonObject["results"]?.jsonObject
+                    if (results != null) {
+                        buildList {
+                            val songs = results["songs"]?.jsonObject?.get("data")?.jsonArray.orEmpty()
+                                .mapNotNull { parseSong(it as? JsonObject) }
+                            songs.forEachIndexed { idx, song ->
+                                add(if (idx == 0 && filter == SearchFilter.ALL) SearchResult.TopTrack(song) else SearchResult.Track(song))
+                            }
+                            val artists = results["artists"]?.jsonObject?.get("data")?.jsonArray.orEmpty()
+                                .mapNotNull { parseBrowseItem(it as? JsonObject, BrowseType.ARTIST, isLibrary = false) }
+                            artists.forEach { add(SearchResult.Browse(it)) }
+
+                            val albums = results["albums"]?.jsonObject?.get("data")?.jsonArray.orEmpty()
+                                .mapNotNull { parseBrowseItem(it as? JsonObject, BrowseType.ALBUM, isLibrary = false) }
+                            albums.forEach { add(SearchResult.Browse(it)) }
+
+                            val playlists = results["playlists"]?.jsonObject?.get("data")?.jsonArray.orEmpty()
+                                .mapNotNull { parseBrowseItem(it as? JsonObject, BrowseType.PLAYLIST, isLibrary = false) }
+                            playlists.forEach { add(SearchResult.Browse(it)) }
+                        }
+                    } else {
+                        emptyList()
+                    }
+                } else {
+                    emptyList()
                 }
-                val artists = results["artists"]?.jsonObject?.get("data")?.jsonArray.orEmpty()
-                    .mapNotNull { parseBrowseItem(it as? JsonObject, BrowseType.ARTIST, isLibrary = false) }
-                artists.forEach { add(SearchResult.Browse(it)) }
-
-                val albums = results["albums"]?.jsonObject?.get("data")?.jsonArray.orEmpty()
-                    .mapNotNull { parseBrowseItem(it as? JsonObject, BrowseType.ALBUM, isLibrary = false) }
-                albums.forEach { add(SearchResult.Browse(it)) }
-
-                val playlists = results["playlists"]?.jsonObject?.get("data")?.jsonArray.orEmpty()
-                    .mapNotNull { parseBrowseItem(it as? JsonObject, BrowseType.PLAYLIST, isLibrary = false) }
-                playlists.forEach { add(SearchResult.Browse(it)) }
+            } else {
+                emptyList()
             }
+
+            if (appleResults.isNotEmpty()) {
+                return@runCatching appleResults
+            }
+
+            // Resilient fallback so Apple Music Search never dead-ends on an error screen
+            YtMusicRepository.search(trimmed, filter).getOrDefault(emptyList())
         }.onFailure { if (it is CancellationException) throw it }
     }
 
@@ -192,32 +305,38 @@ object AppleMusicTvRepository {
             }
             val bearer = developerToken() ?: error("Unable to connect to Apple Music.")
 
-            val playlistsShelf = runCatching { fetchUserPlaylistsShelf(bearer, userToken) }.getOrNull()
-            val albumsShelf = runCatching { fetchUserAlbumsShelf(bearer, userToken) }.getOrNull()
-            val artistsShelf = runCatching { fetchUserArtistsShelf(bearer, userToken) }.getOrNull()
-            val librarySongs = runCatching { fetchUserLibrarySongs(bearer, userToken) }.getOrDefault(emptyList())
-            val favorites = runCatching { fetchUserFavoriteSongs(bearer, userToken, playlistsShelf) }.getOrDefault(emptyList())
+            coroutineScope {
+                val playlistsDef = async { runCatching { fetchUserPlaylistsShelf(bearer, userToken) }.getOrNull() }
+                val albumsDef = async { runCatching { fetchUserAlbumsShelf(bearer, userToken) }.getOrNull() }
+                val artistsDef = async { runCatching { fetchUserArtistsShelf(bearer, userToken) }.getOrNull() }
+                val songsDef = async { runCatching { fetchUserLibrarySongs(bearer, userToken) }.getOrDefault(emptyList()) }
 
-            val shelves = listOfNotNull(playlistsShelf, albumsShelf, artistsShelf).filter { it.items.isNotEmpty() }
-            LibraryPage(
-                likedSongs = favorites.ifEmpty { librarySongs.take(50) },
-                librarySongs = librarySongs,
-                shelves = shelves,
-            )
-        }
+                val playlistsShelf = playlistsDef.await()
+                val albumsShelf = albumsDef.await()
+                val artistsShelf = artistsDef.await()
+                val librarySongs = songsDef.await()
+                val favorites = runCatching { fetchUserFavoriteSongs(bearer, userToken, playlistsShelf) }.getOrDefault(emptyList())
+
+                val shelves = listOfNotNull(playlistsShelf, albumsShelf, artistsShelf).filter { it.items.isNotEmpty() }
+                LibraryPage(
+                    likedSongs = favorites.ifEmpty { librarySongs.take(50) },
+                    librarySongs = librarySongs,
+                    shelves = shelves,
+                )
+            }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
-    /** Loads recently played songs from the user's Apple Music account. */
+    /** Loads recently played songs by merging local TV plays with the user's Apple Music account history. */
     suspend fun loadRecentlyPlayed(): Result<List<Song>> = withContext(Dispatchers.IO) {
         runCatching {
+            val local = ensureLocalRecentsLoaded()
             val userToken = TvSettings.appleMusicUserToken.value.trim()
-            if (userToken.isBlank()) return@runCatching emptyList()
-            val bearer = developerToken() ?: return@runCatching emptyList()
-            val url = "$AMP_API/me/recent/played/tracks?limit=30"
-            val body = ampGet(url, bearer, userToken) ?: return@runCatching emptyList()
-            val data = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray ?: return@runCatching emptyList()
-            data.mapNotNull { parseSong(it as? JsonObject) }
-        }
+            if (userToken.isBlank()) return@runCatching local
+            val bearer = developerToken() ?: return@runCatching local
+            val remote = runCatching { fetchRecentlyPlayedSongs(bearer, userToken, 30) }.getOrDefault(emptyList())
+            mergeRecentlyPlayed(local, remote)
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     /** Loads an Apple Music album, playlist, library playlist, or artist detail page. */
@@ -354,17 +473,19 @@ object AppleMusicTvRepository {
 
                 else -> error("Unsupported Apple Music item: $browseId")
             }
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     /**
      * Resolves an Apple Music song (or list of songs) to playable stream IDs while
-     * preserving Apple Music title, artist, album, and high-res artwork.
+     * preserving Apple Music title, artist, album, and high-res artwork, and records
+     * the started track into local Apple Music Recently Played.
      */
     suspend fun resolvePlayableQueue(songs: List<Song>, startIndex: Int): Pair<List<Song>, Int> =
         withContext(Dispatchers.IO) {
             if (songs.isEmpty()) return@withContext emptyList<Song>() to 0
             val safeStart = startIndex.coerceIn(0, songs.lastIndex)
+            recordPlayed(songs[safeStart])
             val windowEnd = (safeStart + 20).coerceAtMost(songs.size)
             val window = songs.subList(safeStart, windowEnd)
             val gate = Semaphore(3)
@@ -373,7 +494,7 @@ object AppleMusicTvRepository {
                 window.map { song ->
                     async {
                         if (!isAppleSong(song)) return@async song
-                        gate.withPermit { resolveSingleSong(song) }
+                        gate.withPermit { resolveSingleSongInternal(song) }
                     }
                 }.awaitAll()
             }.filterNotNull()
@@ -382,10 +503,15 @@ object AppleMusicTvRepository {
         }
 
     suspend fun resolveSingleSong(song: Song): Song? = withContext(Dispatchers.IO) {
-        if (!isAppleSong(song)) return@withContext song
+        recordPlayed(song)
+        resolveSingleSongInternal(song)
+    }
+
+    private suspend fun resolveSingleSongInternal(song: Song): Song? {
+        if (!isAppleSong(song)) return song
         val cached = synchronized(resolvedVideoIdCache) { resolvedVideoIdCache[song.videoId] }
         if (cached != null) {
-            return@withContext song.copy(videoId = cached)
+            return song.copy(videoId = cached)
         }
         val query = "${song.title} ${song.artist}".trim()
         val hits = YtMusicRepository.search(query, SearchFilter.SONGS)
@@ -400,12 +526,12 @@ object AppleMusicTvRepository {
         val best = hits.firstOrNull { hit ->
             hit.title.equals(song.title, ignoreCase = true) ||
                 hit.artist.contains(song.artist.substringBefore(",").trim(), ignoreCase = true)
-        } ?: hits.firstOrNull() ?: return@withContext null
+        } ?: hits.firstOrNull() ?: return null
 
         synchronized(resolvedVideoIdCache) {
             resolvedVideoIdCache[song.videoId] = best.videoId
         }
-        song.copy(
+        return song.copy(
             videoId = best.videoId,
             thumbnailUrl = song.thumbnailUrl ?: best.thumbnailUrl,
             durationText = song.durationText ?: best.durationText,
@@ -452,24 +578,14 @@ object AppleMusicTvRepository {
         return data.mapNotNull { parseSong(it as? JsonObject) }
     }
 
-    private suspend fun fetchRecentlyPlayedShelf(bearer: String, userToken: String): HomeShelf? {
-        val body = ampGet("$AMP_API/me/recent/played/tracks?limit=20", bearer, userToken) ?: return null
-        val data = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray ?: return null
-        val items = data.mapNotNull { el ->
-            val song = parseSong(el as? JsonObject) ?: return@mapNotNull null
-            ShelfItem(
-                title = song.title,
-                subtitle = song.artist,
-                thumbnailUrl = song.thumbnailUrl,
-                videoId = song.videoId,
-                browseId = null,
-            )
-        }
-        return if (items.isNotEmpty()) HomeShelf(title = "Recently Played", items = items) else null
+    private suspend fun fetchRecentlyPlayedSongs(bearer: String, userToken: String, limit: Int): List<Song> {
+        val body = ampGet("$AMP_API/me/recent/played/tracks?limit=$limit", bearer, userToken) ?: return emptyList()
+        val data = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray ?: return emptyList()
+        return data.mapNotNull { parseSong(it as? JsonObject) }
     }
 
     private suspend fun fetchRecommendationsShelves(bearer: String, userToken: String): List<HomeShelf> {
-        val body = ampGet("$AMP_API/me/recommendations?limit=8", bearer, userToken) ?: return emptyList()
+        val body = ampGet("$AMP_API/me/recommendations?limit=12", bearer, userToken) ?: return emptyList()
         val data = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray ?: return emptyList()
         return data.mapNotNull { el ->
             val obj = el as? JsonObject ?: return@mapNotNull null
@@ -481,6 +597,7 @@ object AppleMusicTvRepository {
                 val itemObj = itemEl as? JsonObject ?: return@mapNotNull null
                 val rawType = itemObj["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 when {
+                    rawType.contains("song") -> parseSong(itemObj)?.toShelfItem()
                     rawType.contains("playlist") -> parseShelfItem(itemObj, BrowseType.PLAYLIST, rawType.startsWith("library"))
                     rawType.contains("album") -> parseShelfItem(itemObj, BrowseType.ALBUM, rawType.startsWith("library"))
                     rawType.contains("artist") -> parseShelfItem(itemObj, BrowseType.ARTIST, rawType.startsWith("library"))
@@ -498,20 +615,21 @@ object AppleMusicTvRepository {
         val items = data.mapNotNull { el ->
             val obj = el as? JsonObject ?: return@mapNotNull null
             if (browseType == null) {
-                val song = parseSong(obj) ?: return@mapNotNull null
-                ShelfItem(
-                    title = song.title,
-                    subtitle = song.artist,
-                    thumbnailUrl = song.thumbnailUrl,
-                    videoId = song.videoId,
-                    browseId = null,
-                )
+                parseSong(obj)?.toShelfItem()
             } else {
                 parseShelfItem(obj, browseType, isLibrary = false)
             }
         }
         return if (items.isNotEmpty()) HomeShelf(title = title, items = items) else null
     }
+
+    private fun Song.toShelfItem(): ShelfItem = ShelfItem(
+        title = title,
+        subtitle = artist,
+        thumbnailUrl = thumbnailUrl,
+        videoId = videoId,
+        browseId = null,
+    )
 
     private fun parseSong(
         obj: JsonObject?,
@@ -582,7 +700,44 @@ object AppleMusicTvRepository {
         return "%d:%02d".format(Locale.US, m, s)
     }
 
-    private suspend fun executeCancellable(request: Request): String? =
+    private fun normalizeSongKey(song: Song): String =
+        "${song.title.trim().lowercase(Locale.ROOT)}|${song.artist.substringBefore(",").trim().lowercase(Locale.ROOT)}"
+
+    private fun encodePersistedRecents(songs: List<Song>): String =
+        buildJsonArray {
+            songs.forEach { song ->
+                addJsonObject {
+                    put("videoId", song.videoId)
+                    put("title", song.title)
+                    put("artist", song.artist)
+                    song.thumbnailUrl?.let { put("thumbnailUrl", it) }
+                    song.durationText?.let { put("durationText", it) }
+                }
+            }
+        }.toString()
+
+    private fun decodePersistedRecents(raw: String): List<Song> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            json.parseToJsonElement(raw).jsonArray.mapNotNull { el ->
+                val obj = el as? JsonObject ?: return@mapNotNull null
+                val videoId = obj["videoId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                val title = obj["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                val artist = obj["artist"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                Song(
+                    videoId = videoId,
+                    title = title,
+                    artist = artist,
+                    thumbnailUrl = obj["thumbnailUrl"]?.jsonPrimitive?.contentOrNull,
+                    durationText = obj["durationText"]?.jsonPrimitive?.contentOrNull,
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private suspend fun executeCancellableWithCode(request: Request): Pair<Int, String?> =
         suspendCancellableCoroutine { cont ->
             val call = Http.transportClient.newCall(request)
             cont.invokeOnCancellation { call.cancel() }
@@ -595,22 +750,27 @@ object AppleMusicTvRepository {
                 override fun onResponse(call: Call, response: Response) {
                     response.use { resp ->
                         if (cont.isCancelled) return
+                        val body = if (resp.isSuccessful) resp.body?.string() else null
                         if (!resp.isSuccessful) {
                             Log.w(TAG, "AMP HTTP ${resp.code} for ${request.url}")
-                            cont.resume(null)
-                        } else {
-                            cont.resume(resp.body?.string())
                         }
+                        cont.resume(resp.code to body)
                     }
                 }
             })
         }
 
-    private suspend fun ampGet(url: String, bearer: String, userToken: String?): String? {
+    private suspend fun ampGet(
+        url: String,
+        bearer: String,
+        userToken: String?,
+        allowRetryOn401: Boolean = true,
+    ): String? {
         val reqBuilder = Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $bearer")
             .header("Origin", "https://music.apple.com")
+            .header("Accept", "application/json")
             .header("Cache-Control", "no-cache, no-store")
             .header("Pragma", "no-cache")
             .header("Referer", "https://music.apple.com/")
@@ -619,7 +779,14 @@ object AppleMusicTvRepository {
             reqBuilder.header("Media-User-Token", userToken)
         }
         return try {
-            executeCancellable(reqBuilder.build())
+            val (code, body) = executeCancellableWithCode(reqBuilder.build())
+            if (code == 401 && allowRetryOn401) {
+                cachedDevToken = null
+                devTokenFetchedAtMs = 0L
+                val freshBearer = developerToken() ?: return null
+                return ampGet(url, freshBearer, userToken, allowRetryOn401 = false)
+            }
+            body
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
@@ -640,8 +807,10 @@ object AppleMusicTvRepository {
             Http.transportClient.newCall(req).execute().use { if (it.isSuccessful) it.body?.string() else null }
         }.getOrNull() ?: return existing
 
-        val jsMatch = Regex("src=\"(/assets/index[^\"]+\\.js)\"").find(html) ?: return existing
-        val jsUrl = "https://music.apple.com${jsMatch.groupValues[1]}"
+        val jsMatch = Regex("""src="((?:https://music\.apple\.com)?/assets/index[^"]+\.js)"""").find(html)
+            ?: return existing
+        val rawSrc = jsMatch.groupValues[1]
+        val jsUrl = if (rawSrc.startsWith("http")) rawSrc else "https://music.apple.com$rawSrc"
         val js = runCatching {
             val req = Request.Builder().url(jsUrl).header("User-Agent", USER_AGENT).build()
             Http.transportClient.newCall(req).execute().use { if (it.isSuccessful) it.body?.string() else null }

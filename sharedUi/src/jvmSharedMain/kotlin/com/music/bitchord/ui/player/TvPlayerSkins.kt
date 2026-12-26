@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import coil3.compose.LocalPlatformContext
 import coil3.request.crossfade
 import com.music.bitchord.data.canvas.CanvasArtwork
@@ -56,9 +57,9 @@ fun TvVinylTurntableStage(
 ) {
     val platformContext = LocalPlatformContext.current
     val coverModel = remember(platformContext, artworkUrl) {
-        val sized = artworkUrl?.artworkAt(720)
+        val sized = artworkUrl?.artworkAt(512)
         if (sized != null) {
-            playerCoverRequest(platformContext, sized, 720).crossfade(false).build()
+            playerCoverRequest(platformContext, sized, 512).crossfade(320).build()
         } else {
             null
         }
@@ -68,7 +69,7 @@ fun TvVinylTurntableStage(
     val foreground = rememberIsForeground()
     LaunchedEffect(isPlaying, foreground, reduceMotion, durationMs) {
         if (isPlaying && foreground && !reduceMotion && durationMs > 0L) {
-            while (true) withFrameNanos { frame.longValue = it }
+            while (true) withFrameNanos { if (it - frame.longValue >= 120_000_000L) frame.longValue = it }
         }
     }
     LaunchedEffect(style, albumKey, palette, artworkUrl != null) {
@@ -85,7 +86,7 @@ fun TvVinylTurntableStage(
         }
     }
 
-    Box(modifier) {
+    Box(modifier.graphicsLayer {}) {
         VinylDisc(
             artwork = coverModel,
             trackKey = trackKey,
@@ -144,9 +145,9 @@ fun TvTapeDeckStage(
 ) {
     val platformContext = LocalPlatformContext.current
     val coverModel = remember(platformContext, artworkUrl) {
-        val sized = artworkUrl?.artworkAt(720)
+        val sized = artworkUrl?.artworkAt(512)
         if (sized != null) {
-            playerCoverRequest(platformContext, sized, 720).crossfade(false).build()
+            playerCoverRequest(platformContext, sized, 512).crossfade(320).build()
         } else {
             null
         }
@@ -160,7 +161,7 @@ fun TvTapeDeckStage(
     }
     LaunchedEffect(isPlaying, foreground, reduceMotion, durationMs) {
         if (isPlaying && foreground && !reduceMotion && durationMs > 0L) {
-            while (true) withFrameNanos { frame.longValue = it }
+            while (true) withFrameNanos { if (it - frame.longValue >= 120_000_000L) frame.longValue = it }
         }
     }
     val shown: () -> Float = {
@@ -180,7 +181,7 @@ fun TvTapeDeckStage(
         spin = isPlaying && !reduceMotion,
         shown = shown,
         seeking = { false },
-        modifier = modifier.clipLandscapeReels(),
+        modifier = modifier.graphicsLayer {}.clipLandscapeReels(),
         labelPlacement = null,
         coastOnPause = !reduceMotion,
         coverAlpha = { 1f },
@@ -216,9 +217,9 @@ fun TvSpeakerStage(
 ) {
     val platformContext = LocalPlatformContext.current
     val coverModel = remember(platformContext, artworkUrl) {
-        val sized = artworkUrl?.artworkAt(720)
+        val sized = artworkUrl?.artworkAt(512)
         if (sized != null) {
-            playerCoverRequest(platformContext, sized, 720).crossfade(false).build()
+            playerCoverRequest(platformContext, sized, 512).crossfade(320).build()
         } else {
             null
         }
@@ -247,7 +248,7 @@ fun TvSpeakerStage(
     }
 
     CompositionLocalProvider(LocalPlayerAccent provides palette) {
-        Box(modifier) {
+        Box(modifier.graphicsLayer {}) {
             SpeakerDriver(
                 artwork = coverModel,
                 trackKey = song.swipeIdentity,
@@ -319,9 +320,9 @@ fun TvPosterArtworkPanel(
 ) {
     val platformContext = LocalPlatformContext.current
     val coverModel = remember(platformContext, artworkUrl) {
-        val sized = artworkUrl?.artworkAt(720)
+        val sized = artworkUrl?.artworkAt(512)
         if (sized != null) {
-            playerCoverRequest(platformContext, sized, 720).crossfade(false).build()
+            playerCoverRequest(platformContext, sized, 512).crossfade(320).build()
         } else {
             null
         }
@@ -330,7 +331,7 @@ fun TvPosterArtworkPanel(
     val frame = remember { mutableLongStateOf(0L) }
     LaunchedEffect(isPlaying, foreground, reduceMotion, durationMs) {
         if (isPlaying && foreground && !reduceMotion && durationMs > 0L) {
-            while (true) withFrameNanos { frame.longValue = it }
+            while (true) withFrameNanos { if (it - frame.longValue >= 120_000_000L) frame.longValue = it }
         }
     }
 
@@ -352,7 +353,7 @@ fun TvPosterArtworkPanel(
             return@LaunchedEffect
         }
         var lastNs = 0L
-        val minStepNs = 14_000_000L
+        val minStepNs = 33_000_000L
         while (true) {
             val now = withFrameNanos { it }
             if (lastNs != 0L && now - lastNs < minStepNs) continue
@@ -386,7 +387,7 @@ fun TvPosterArtworkPanel(
     CompositionLocalProvider(LocalPlayerAccent provides accent) {
         PosterArtworkSideways(
             shown = shown,
-            modifier = modifier,
+            modifier = modifier.graphicsLayer {},
             leftBleed = 0,
             onScrub = null,
             durationMs = durationMs,
@@ -481,7 +482,7 @@ fun TvPosterInteractiveLyricsPanel(
 ) {
     val playhead = rememberLyricPlayhead(position, trackKey)
     CompositionLocalProvider(LocalPlayerAccent provides accent) {
-        Box(modifier) {
+        Box(modifier.graphicsLayer {}) {
             PosterLyricSpotlight(
                 lines = lines,
                 title = title,

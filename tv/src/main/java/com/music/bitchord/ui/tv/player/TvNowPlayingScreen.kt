@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
@@ -176,7 +177,7 @@ fun TvNowPlayingScreen(
     val reduceMotion by AppSettings.reduceAnimation.collectAsState()
     val reduceBlur by AppSettings.reduceDynamicBlur.collectAsState()
     val interactiveLyrics = effectiveTvLyricsMode(activeLayout, explicitLyricsMode) == TvLyricsMode.INTERACTIVE
-    val artworkAnalysis = rememberArtworkPlayerAnalysis(song.thumbnailUrl, 512)
+    val artworkAnalysis = rememberArtworkPlayerAnalysis(song.thumbnailUrl, 256)
     val rawAccent = if (activeLayout == NowPlayingLayout.SPEAKER) {
         rememberTvSpeakerAccent(song, artworkAnalysis.accent, artworkAnalysis.unavailable, DefaultAccent)
     } else {
@@ -184,7 +185,7 @@ fun TvNowPlayingScreen(
     }
     val accent by animateColorAsState(
         targetValue = rawAccent,
-        animationSpec = tween(560, easing = FastOutSlowInEasing),
+        animationSpec = tween(480, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
         label = "tvPlayerAccent",
     )
 
@@ -402,11 +403,12 @@ fun TvNowPlayingScreen(
         AnimatedContent(
             targetState = activeLayout,
             transitionSpec = {
-                (fadeIn(tween(420, easing = FastOutSlowInEasing)) +
-                    scaleIn(initialScale = 0.975f, animationSpec = tween(420, easing = FastOutSlowInEasing)))
+                val fluid = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                (fadeIn(tween(380, easing = fluid)) +
+                    scaleIn(initialScale = 0.98f, animationSpec = tween(380, easing = fluid)))
                     .togetherWith(
-                        fadeOut(tween(240, easing = FastOutSlowInEasing)) +
-                            scaleOut(targetScale = 1.015f, animationSpec = tween(240, easing = FastOutSlowInEasing)),
+                        fadeOut(tween(200, easing = fluid)) +
+                            scaleOut(targetScale = 1.012f, animationSpec = tween(200, easing = fluid)),
                     )
             },
             label = "tvNowPlayingStageTransition",

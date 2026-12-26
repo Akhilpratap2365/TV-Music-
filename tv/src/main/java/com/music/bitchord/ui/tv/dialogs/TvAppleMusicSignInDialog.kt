@@ -4,6 +4,21 @@ import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import android.webkit.WebSettings
+import android.webkit.WebResourceRequest
+import android.webkit.WebChromeClient
+import android.view.ViewGroup
+import android.view.View
+import android.net.Uri
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,41 +99,141 @@ fun TvAppleMusicSignInDialog(
 
     when (mode) {
         AppleSignInMode.WebOnTv -> {
-            TvDialog(
-                title = "Sign In to Apple Music",
-                message = "Sign in with your Apple Account below. TV Music+ connects automatically as soon as login finishes.",
-                width = 680.dp,
+            var loadProgress by remember { mutableIntStateOf(0) }
+            Dialog(
                 onDismissRequest = { mode = AppleSignInMode.Menu },
+                properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Box(
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(330.dp),
+                        .fillMaxSize()
+                        .background(Color(0xFF121212)),
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF181818))
+                            .padding(horizontal = 24.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Sign In to Apple Music",
+                                style = TvType.Title,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = "Sign in with your Apple Account below — TV Music+ connects automatically when done.",
+                                style = TvType.Caption,
+                                color = TvGlass.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TvDialogButton(
+                            text = "Back",
+                            onClick = { mode = AppleSignInMode.Menu },
+                        )
+                    }
+
+                    if (loadProgress in 1..99) {
+                        LinearProgressIndicator(
+                            progress = { loadProgress / 100f },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp),
+                            color = Color(0xFFFA2D48),
+                            trackColor = Color(0xFF282828),
+                        )
+                    }
+
                     AndroidView(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
                         factory = { context ->
                             WebView(context).apply {
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                )
+                                setBackgroundColor(0xFF121212.toInt())
                                 isFocusable = true
                                 isFocusableInTouchMode = true
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.databaseEnabled = true
-                                settings.userAgentString =
-                                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                settings.useWideViewPort = true
+                                settings.loadWithOverviewMode = true
+                                val baseUa = settings.userAgentString.orEmpty()
+                                settings.userAgentString = baseUa
+                                    .replace("; wv", "")
+                                    .replace(Regex("""Version/\d+\.\d+\s+"""), "")
+                                    .trim()
+                                    .ifBlank {
+                                        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                                    }
+
                                 val cm = CookieManager.getInstance()
                                 cm.setAcceptCookie(true)
                                 cm.setAcceptThirdPartyCookies(this, true)
+
+                                var capturedOnce = false
+                                fun tryCaptureAppleToken(view: WebView?) {
+                                    if (capturedOnce) return
+                                    cm.flush()
+                                    val cookies = listOf(
+                                        "https://music.apple.com",
+                                        "https://amp-api.music.apple.com",
+                                    ).joinToString(";") { cm.getCookie(it).orEmpty() }
+                                    val match = Regex("""(?:^|;\s*)media-user-token=([^;]+)""").find(cookies)
+                                    val captured = match?.groupValues?.getOrNull(1)?.trim()
+                                    if (!captured.isNullOrBlank()) {
+                                        capturedOnce = true
+                                        view?.visibility = View.GONE
+                                        TvSettings.setAppleMusicAuth(captured, storefrontCode)
+                                        AppleMusicTvRepository.requestSync()
+                                        onDismiss()
+                                    }
+                                }
+
+                                val allowedSuffixes = listOf("apple.com", "icloud.com", "mzstatic.com", "cdn-apple.com")
+                                webChromeClient = object : WebChromeClient() {
+                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                        loadProgress = newProgress
+                                    }
+                                }
                                 webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView,
+                                        request: WebResourceRequest,
+                                    ): Boolean {
+                                        val uri: Uri? = request.url
+                                        if (uri?.scheme != "https") return true
+                                        val host = uri.host?.lowercase() ?: return true
+                                        return allowedSuffixes.none { host == it || host.endsWith(".$it") }
+                                    }
+
+                                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                        super.onPageStarted(view, url, favicon)
+                                        tryCaptureAppleToken(view)
+                                    }
+
                                     override fun onPageFinished(view: WebView?, url: String?) {
                                         super.onPageFinished(view, url)
-                                        val cookies = cm.getCookie("https://music.apple.com").orEmpty()
-                                        val match = Regex("""(?:^|;\s*)media-user-token=([^;]+)""").find(cookies)
-                                        val captured = match?.groupValues?.getOrNull(1)?.trim()
-                                        if (!captured.isNullOrBlank()) {
-                                            TvSettings.setAppleMusicAuth(captured, storefrontCode)
-                                            AppleMusicTvRepository.requestSync()
-                                            onDismiss()
-                                        }
+                                        loadProgress = 100
+                                        tryCaptureAppleToken(view)
+                                    }
+
+                                    override fun doUpdateVisitedHistory(
+                                        view: WebView?,
+                                        url: String?,
+                                        isReload: Boolean,
+                                    ) {
+                                        super.doUpdateVisitedHistory(view, url, isReload)
+                                        tryCaptureAppleToken(view)
                                     }
                                 }
                                 loadUrl("https://music.apple.com/login")
@@ -131,15 +246,8 @@ fun TvAppleMusicSignInDialog(
                             webView.removeAllViews()
                             webView.destroy()
                         },
-                        modifier = Modifier.fillMaxWidth().height(330.dp),
                     )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                TvDialogButton(
-                    text = "Back",
-                    onClick = { mode = AppleSignInMode.Menu },
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
 

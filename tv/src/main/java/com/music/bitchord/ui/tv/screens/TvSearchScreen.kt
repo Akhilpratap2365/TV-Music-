@@ -156,6 +156,7 @@ fun TvSearchScreen(
                     SpotifyTvRepository.resolveSingleSong(song) ?: return@launch
                 else -> {
                     if (isSpotify) SpotifyTvRepository.recordPlayed(song)
+                    else if (isApple) AppleMusicTvRepository.recordPlayed(song)
                     song
                 }
             }

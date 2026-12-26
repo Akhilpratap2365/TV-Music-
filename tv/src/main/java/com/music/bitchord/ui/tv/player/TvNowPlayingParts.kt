@@ -60,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -133,6 +134,7 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import java.util.Locale
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -140,6 +142,7 @@ import androidx.compose.animation.togetherWith
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Backdrop
+private val FluidEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -164,25 +167,25 @@ fun TvPlayerBackground(
             modifier = modifier
                 .fillMaxSize()
                 .background(Color(0xFF141417))
-                .drawBehind {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                tint.copy(alpha = 0.36f),
-                                tint.copy(alpha = 0.14f),
-                                Color.Transparent,
-                            ),
-                            center = Offset(size.width * 0.28f, size.height * 0.48f),
-                            radius = (size.maxDimension * 0.85f).coerceAtLeast(1f),
+                .drawWithCache {
+                    val radial = Brush.radialGradient(
+                        colors = listOf(
+                            tint.copy(alpha = 0.36f),
+                            tint.copy(alpha = 0.14f),
+                            Color.Transparent,
                         ),
+                        center = Offset(size.width * 0.28f, size.height * 0.48f),
+                        radius = (size.maxDimension * 0.85f).coerceAtLeast(1f),
                     )
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.65f to Color.Black.copy(alpha = 0.16f),
-                            1f to Color.Black.copy(alpha = 0.42f),
-                        ),
+                    val vignette = Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.65f to Color.Black.copy(alpha = 0.16f),
+                        1f to Color.Black.copy(alpha = 0.42f),
                     )
+                    onDrawBehind {
+                        drawRect(brush = radial)
+                        drawRect(brush = vignette)
+                    }
                 },
         )
         return
@@ -223,7 +226,7 @@ private fun TvLyricsPane(
     if (interactiveLyrics) {
         // Keep Interactive Lyrics completely above TvTransport without slicing the bottom
         // through a DstIn alpha fade: smoothly scale into the clear upper area when controls rise.
-        BoxWithConstraints(modifier = modifier.clipToBounds()) {
+        BoxWithConstraints(modifier = modifier.graphicsLayer {}.clipToBounds()) {
             val clearFraction = ((maxHeight - 144.dp) / maxHeight.coerceAtLeast(1.dp)).coerceIn(0.55f, 0.82f)
             val interactiveScale = lerp(1f, clearFraction, underControls.coerceIn(0f, 1f))
             Box(
@@ -235,17 +238,31 @@ private fun TvLyricsPane(
                         transformOrigin = TransformOrigin(0f, 0f)
                     },
             ) {
-                TvPosterInteractiveLyricsPanel(
-                    lines = lyrics,
-                    title = song.title,
-                    trackKey = song.videoId,
-                    position = position,
-                    isPlaying = isPlaying,
-                    accent = accent,
-                    subLines = subLines,
-                    subAlpha = subAlpha,
+                AnimatedContent(
+                    targetState = song.videoId,
+                    transitionSpec = {
+                        (fadeIn(tween(340, easing = FluidEasing)) +
+                            slideInVertically(tween(340, easing = FluidEasing)) { it / 24 })
+                            .togetherWith(
+                                fadeOut(tween(180, easing = FluidEasing)) +
+                                    slideOutVertically(tween(180, easing = FluidEasing)) { -it / 32 },
+                            )
+                    },
+                    label = "tvInteractiveLyricsTrackSwitch",
                     modifier = Modifier.fillMaxSize(),
-                )
+                ) { activeTrackId ->
+                    TvPosterInteractiveLyricsPanel(
+                        lines = lyrics,
+                        title = song.title,
+                        trackKey = activeTrackId,
+                        position = position,
+                        isPlaying = isPlaying,
+                        accent = accent,
+                        subLines = subLines,
+                        subAlpha = subAlpha,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
         return
@@ -299,18 +316,18 @@ private fun TvStageTitleColumn(
 ) {
     val captionAlpha by animateFloatAsState(
         if (controlsVisible) 0f else 1f,
-        tween(300, easing = FastOutSlowInEasing),
+        tween(340, easing = FluidEasing),
         label = "skinCaption",
     )
     AnimatedContent(
         targetState = song,
         contentKey = { it.videoId },
         transitionSpec = {
-            (fadeIn(tween(300, easing = FastOutSlowInEasing)) +
-                slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it / 6 })
+            (fadeIn(tween(340, easing = FluidEasing)) +
+                slideInVertically(tween(340, easing = FluidEasing)) { it / 6 })
                 .togetherWith(
-                    fadeOut(tween(170, easing = FastOutSlowInEasing)) +
-                        slideOutVertically(tween(170, easing = FastOutSlowInEasing)) { -it / 8 },
+                    fadeOut(tween(180, easing = FluidEasing)) +
+                        slideOutVertically(tween(180, easing = FluidEasing)) { -it / 8 },
                 )
         },
         label = "tvStageTitleGlide",
@@ -417,7 +434,7 @@ internal fun TvNowPlayingStage(
                     clip = true
                 },
         ) {
-            TvArtwork(url = song.thumbnailUrl, px = 1024, shape = RectangleShape, crossfadeMs = 360, modifier = Modifier.fillMaxSize())
+            TvArtwork(url = song.thumbnailUrl, px = 512, shape = RectangleShape, crossfadeMs = 420, modifier = Modifier.fillMaxSize())
             if (allowCanvas) {
                 canvas?.takeIf { !disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY }?.let {
                     CanvasArtworkPlayer(canvas = it, isPlaying = isPlaying, modifier = Modifier.fillMaxSize())
@@ -435,11 +452,11 @@ internal fun TvNowPlayingStage(
                 targetState = song,
                 contentKey = { it.videoId },
                 transitionSpec = {
-                    (fadeIn(tween(300, easing = FastOutSlowInEasing)) +
-                        slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it / 6 })
+                    (fadeIn(tween(340, easing = FluidEasing)) +
+                        slideInVertically(tween(340, easing = FluidEasing)) { it / 6 })
                         .togetherWith(
-                            fadeOut(tween(170, easing = FastOutSlowInEasing)) +
-                                slideOutVertically(tween(170, easing = FastOutSlowInEasing)) { -it / 8 },
+                            fadeOut(tween(180, easing = FluidEasing)) +
+                                slideOutVertically(tween(180, easing = FluidEasing)) { -it / 8 },
                         )
                 },
                 label = "tvDefaultCaptionGlide",
@@ -532,7 +549,7 @@ internal fun TvVinylNowPlayingStage(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val underControls by animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320), label = "vinylLyricsFade")
+    val underControls by animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320, easing = FluidEasing), label = "vinylLyricsFade")
     Row(
         modifier = modifier
             .fillMaxSize()
@@ -732,7 +749,7 @@ private fun TvDeckNowPlayingStage(
     modifier: Modifier,
     deck: @Composable (Modifier) -> Unit,
 ) {
-    val underControls by animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320), label = "deckLyricsFade")
+    val underControls by animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320, easing = FluidEasing), label = "deckLyricsFade")
     Box(modifier = modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -802,14 +819,14 @@ private fun TvDeckNowPlayingStage(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .drawBehind {
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0.50f to Color.Transparent,
-                                0.76f to Color.Black.copy(alpha = 0.58f * underControls),
-                                1f to Color.Black.copy(alpha = 0.86f * underControls),
-                            ),
+                    .graphicsLayer { alpha = underControls }
+                    .drawWithCache {
+                        val scrim = Brush.verticalGradient(
+                            0.50f to Color.Transparent,
+                            0.76f to Color.Black.copy(alpha = 0.58f),
+                            1f to Color.Black.copy(alpha = 0.86f),
                         )
+                        onDrawBehind { drawRect(brush = scrim) }
                     },
             )
         }
@@ -843,7 +860,7 @@ internal fun TvPosterNowPlayingStage(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val underControls by animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320), label = "posterLyricsFade")
+    val underControls by animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320, easing = FluidEasing), label = "posterLyricsFade")
     val canvasEnabled by AppSettings.animatedCanvas.collectAsState()
     val canvasOverCellular by AppSettings.canvasOverCellular.collectAsState()
     val meteredConnection by AppSettings.meteredConnection.collectAsState()
@@ -976,11 +993,11 @@ internal fun TvTransport(
                 targetState = song,
                 contentKey = { it.videoId },
                 transitionSpec = {
-                    (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                        slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 6 })
+                    (fadeIn(tween(320, easing = FluidEasing)) +
+                        slideInVertically(tween(320, easing = FluidEasing)) { it / 6 })
                         .togetherWith(
-                            fadeOut(tween(150, easing = FastOutSlowInEasing)) +
-                                slideOutVertically(tween(150, easing = FastOutSlowInEasing)) { -it / 8 },
+                            fadeOut(tween(170, easing = FluidEasing)) +
+                                slideOutVertically(tween(170, easing = FluidEasing)) { -it / 8 },
                         )
                 },
                 label = "tvTransportTrackGlide",
@@ -1050,7 +1067,7 @@ internal fun TvTransport(
         )
         AnimatedVisibility(
             visible = upNextOpen,
-            enter = expandVertically(tween(300, easing = FastOutSlowInEasing)) + fadeIn(tween(240, easing = FastOutSlowInEasing)),
+            enter = expandVertically(tween(340, easing = FluidEasing)) + fadeIn(tween(240, easing = FastOutSlowInEasing)),
             exit = shrinkVertically(tween(240, easing = FastOutSlowInEasing)) + fadeOut(tween(180, easing = FastOutSlowInEasing)),
         ) {
             Column {
