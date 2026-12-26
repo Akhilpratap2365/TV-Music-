@@ -49,6 +49,11 @@ import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.serialization.json.intOrNull
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Full Spotify Catalog & User Library client for TV Music+.
@@ -74,7 +79,14 @@ object SpotifyTvRepository {
     }
 
     private val _syncEpoch = MutableStateFlow(0L)
-    val syncEpoch: StateFlow<Long> = _syncEpoch.asStateFlow()
+    val syncEpoch: StateFlow<Long> = _syncEpoch
+
+    private val _liveHomeShelves = MutableStateFlow<List<HomeShelf>>(emptyList())
+    val liveHomeShelves: StateFlow<List<HomeShelf>> = _liveHomeShelves
+
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var homeHarvestJob: Job? = null
+    @Volatile private var lastTokenInvalidateMs = 0L.asStateFlow()
 
     private val _localRecentlyPlayed = MutableStateFlow<List<Song>>(emptyList())
     val localRecentlyPlayed: StateFlow<List<Song>> = _localRecentlyPlayed.asStateFlow()
@@ -149,9 +161,9 @@ object SpotifyTvRepository {
             if (!isSignedIn) {
                 return@runCatching emptyList()
             }
-            // Harvest live open.spotify.com Pathfinder Home shelves first (also refreshes bearer token!).
-            val homePayloads = runCatching { SpotifyToken.harvestHomePayloads() }.getOrDefault(emptyList())
-            val parsedHome = parsePathfinderHomePayloads(homePayloads)
+            // Use already-cached Pathfinder Home immediately (0ms); never block initial Home render on WebView!
+            val cachedPayloads = SpotifyToken.cachedHomePayloadsIfFresh()
+            val parsedHome = parsePathfinderHomePayloads(cachedPayloads)
 
             val bearer = SpotifyToken.accessToken()
                 ?: error("Spotify session expired. Please sign in to Spotify again in Settings.")
@@ -166,19 +178,19 @@ object SpotifyTvRepository {
                     }.getOrDefault(emptyList())
                 }
                 val remoteRecentDeferred = async {
-                    runCatching { fetchRecentlyPlayed(bearer, clientToken, 30) }.getOrDefault(emptyList())
+                    withTimeoutOrNull(2_500L) { runCatching { fetchRecentlyPlayed(bearer, clientToken, 30) }.getOrDefault(emptyList()) }.orEmpty()
                 }
                 val topTracksDeferred = async {
-                    runCatching { fetchTopTracks(bearer, clientToken, 20) }.getOrDefault(emptyList())
+                    withTimeoutOrNull(2_500L) { runCatching { fetchTopTracks(bearer, clientToken, 20) }.getOrDefault(emptyList()) }.orEmpty()
                 }
                 val topArtistsDeferred = async {
-                    runCatching { fetchTopArtistsShelf(bearer, clientToken) }.getOrNull()
+                    withTimeoutOrNull(2_500L) { runCatching { fetchTopArtistsShelf(bearer, clientToken) }.getOrNull() }
                 }
                 val savedAlbumsDeferred = async {
-                    runCatching { fetchSavedAlbumsShelf(bearer, clientToken) }.getOrNull()
+                    withTimeoutOrNull(2_500L) { runCatching { fetchSavedAlbumsShelf(bearer, clientToken) }.getOrNull() }
                 }
                 val newReleasesDeferred = async {
-                    runCatching { fetchNewReleasesShelf(bearer, clientToken) }.getOrNull()
+                    withTimeoutOrNull(2_500L) { runCatching { fetchNewReleasesShelf(bearer, clientToken) }.getOrNull() }
                 }
 
                 val playlists = playlistsDeferred.await()
@@ -301,9 +313,46 @@ object SpotifyTvRepository {
                 }
 
                 if (shelves.isEmpty()) error("No Spotify shelves available right now. Try syncing again.")
+                _liveHomeShelves.value = shelves.toList()
+
+                // If live open.spotify.com editorial shelves aren't cached yet, harvest them in the background
+                // and merge them into Home smoothly without blocking the initial load.
+                if (cachedPayloads.isEmpty()) {
+                    triggerBackgroundHomeHarvest(shelves.toList())
+                }
                 shelves
             }
         }.onFailure { if (it is CancellationException) throw it }
+    }
+
+    private fun triggerBackgroundHomeHarvest(baseShelves: List<HomeShelf>) {
+        if (homeHarvestJob?.isActive == true) return
+        homeHarvestJob = bgScope.launch {
+            val payloads = runCatching { SpotifyToken.harvestHomePayloads() }.getOrDefault(emptyList())
+            if (payloads.isEmpty()) return@launch
+            val parsed = parsePathfinderHomePayloads(payloads)
+            if (parsed.shelves.isEmpty()) return@launch
+
+            val merged = baseShelves.toMutableList()
+            val existingTitles = merged.map { it.title.trim().lowercase(Locale.ROOT) }.toHashSet()
+            parsed.shelves.forEach { shelf ->
+                val norm = shelf.title.trim().lowercase(Locale.ROOT)
+                if (norm == "recently played" && existingTitles.contains("recently played")) {
+                    val idx = merged.indexOfFirst { it.title.equals("Recently Played", ignoreCase = true) }
+                    if (idx >= 0) {
+                        val current = merged[idx]
+                        val seenKeys = current.items.map { "${it.videoId}|${it.browseId}|${it.title.lowercase(Locale.ROOT)}" }.toHashSet()
+                        val extra = shelf.items.filter { seenKeys.add("${it.videoId}|${it.browseId}|${it.title.lowercase(Locale.ROOT)}") }
+                        if (extra.isNotEmpty()) {
+                            merged[idx] = current.copy(items = current.items + extra)
+                        }
+                    }
+                } else if (shelf.items.isNotEmpty() && existingTitles.add(norm)) {
+                    merged.add(shelf)
+                }
+            }
+            _liveHomeShelves.value = merged
+        }
     }
 
     /**
@@ -442,7 +491,11 @@ object SpotifyTvRepository {
                 browseId.startsWith("sp:playlist:") -> {
                     val id = browseId.removePrefix("sp:playlist:")
                     val libTracks = runCatching { SpotifyLibrary.tracks(id).map { it.toSong() } }.getOrNull()
-                    val libCover = runCatching { SpotifyLibrary.cover(id) }.getOrNull()
+                    val libCover = if (fallbackThumbnail.isNullOrBlank()) {
+                        runCatching { SpotifyLibrary.cover(id) }.getOrNull()
+                    } else {
+                        null
+                    }
                     if (!libTracks.isNullOrEmpty()) {
                         DetailPage(
                             browseId = browseId,
@@ -487,7 +540,7 @@ object SpotifyTvRepository {
 
                 browseId.startsWith("sp:album:") -> {
                     val id = browseId.removePrefix("sp:album:")
-                    val body = spotifyGet("$SPOTIFY_API/albums/$id?market=$market", bearer, clientToken)
+                    val body = withTimeoutOrNull(2_500L) { spotifyGet("$SPOTIFY_API/albums/$id?market=$market", bearer, clientToken, allowRetryOn401 = false) }
                     if (!body.isNullOrBlank()) {
                         val obj = json.parseToJsonElement(body).jsonObject
                         val title = obj["name"]?.jsonPrimitive?.contentOrNull ?: fallbackTitle
@@ -528,12 +581,12 @@ object SpotifyTvRepository {
 
                 browseId.startsWith("sp:artist:") -> {
                     val id = browseId.removePrefix("sp:artist:")
-                    val artistBody = spotifyGet("$SPOTIFY_API/artists/$id", bearer, clientToken)
+                    val artistBody = withTimeoutOrNull(2_500L) { spotifyGet("$SPOTIFY_API/artists/$id", bearer, clientToken, allowRetryOn401 = false) }
                     val artistObj = artistBody?.let { json.parseToJsonElement(it).jsonObject }
                     val title = artistObj?.get("name")?.jsonPrimitive?.contentOrNull ?: fallbackTitle
                     val art = largestImageUrl(artistObj?.get("images")?.jsonArray) ?: fallbackThumbnail
 
-                    val topBody = spotifyGet("$SPOTIFY_API/artists/$id/top-tracks?market=$market", bearer, clientToken)
+                    val topBody = withTimeoutOrNull(2_500L) { spotifyGet("$SPOTIFY_API/artists/$id/top-tracks?market=$market", bearer, clientToken, allowRetryOn401 = false) }
                     var topSongs = topBody?.let { b ->
                         json.parseToJsonElement(b).jsonObject["tracks"]?.jsonArray.orEmpty()
                             .mapNotNull { parseTrackObject(it as? JsonObject) }
@@ -588,9 +641,9 @@ object SpotifyTvRepository {
             if (songs.isEmpty()) return@withContext emptyList<Song>() to 0
             val safeStart = startIndex.coerceIn(0, songs.lastIndex)
             recordPlayed(songs[safeStart])
-            val windowEnd = (safeStart + 20).coerceAtMost(songs.size)
+            val windowEnd = (safeStart + 4).coerceAtMost(songs.size)
             val window = songs.subList(safeStart, windowEnd)
-            val gate = Semaphore(3)
+            val gate = Semaphore(4)
 
             val resolved = coroutineScope {
                 window.map { song ->
@@ -966,7 +1019,9 @@ object SpotifyTvRepository {
             .build()
         return try {
             val (code, body) = awaitCallWithCode(req)
-            if (code == 401 && allowRetryOn401 && isSignedIn) {
+            val now = System.currentTimeMillis()
+            if (code == 401 && allowRetryOn401 && isSignedIn && now - lastTokenInvalidateMs > 60_000L) {
+                lastTokenInvalidateMs = now
                 SpotifyToken.invalidate()
                 val freshBearer = SpotifyToken.accessToken() ?: return null
                 val freshClient = SpotifyToken.clientToken()

@@ -73,8 +73,19 @@ fun TvHomeScreen(
     val spotifyToken by AppSettings.spotifySpdcToken.collectAsState()
     val spotifySyncEpoch by SpotifyTvRepository.syncEpoch.collectAsState()
     val spotifyLocalRecent by SpotifyTvRepository.localRecentlyPlayed.collectAsState()
-    var spotifyHomeState by remember { mutableStateOf<UiState<List<HomeShelf>>>(UiState.Loading) }
+    val spotifyLiveShelves by SpotifyTvRepository.liveHomeShelves.collectAsState()
+    var spotifyHomeState by remember {
+        mutableStateOf<UiState<List<HomeShelf>>>(
+            spotifyLiveShelves.takeIf { it.isNotEmpty() }?.let { UiState.Success(it) } ?: UiState.Loading,
+        )
+    }
     var spotifyReloadTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(spotifyLiveShelves) {
+        if (spotifyLiveShelves.isNotEmpty()) {
+            spotifyHomeState = UiState.Success(spotifyLiveShelves)
+        }
+    }
 
     LaunchedEffect(musicSource, appleToken, appleStorefront, appleSyncEpoch, appleReloadTick) {
         if (musicSource == TvMusicSource.APPLE_MUSIC) {

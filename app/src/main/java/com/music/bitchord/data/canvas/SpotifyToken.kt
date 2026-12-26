@@ -76,7 +76,7 @@ object SpotifyToken {
     @Volatile private var cachedHomePayloads: List<String> = emptyList()
     @Volatile private var homePayloadsFetchedAtMs = 0L
     private const val HOME_CACHE_TTL_MS = 10 * 60_000L
-    private const val HOME_HARVEST_TIMEOUT_MS = 18_000L
+    private const val HOME_HARVEST_TIMEOUT_MS = 10_000L
 
     private data class SessionInfo(val clientVersion: String, val deviceId: String)
     private data class HarvestedToken(val token: String, val expiresAt: Long, val clientId: String?)
@@ -101,6 +101,16 @@ object SpotifyToken {
      * listener's `sp_dc` cookie. Never breaks on Pathfinder hash rotations and
      * also refreshes [cachedAccessToken] in the same WebView pass.
      */
+    /** Returns cached Pathfinder Home payloads immediately without blocking, or empty if stale/absent. */
+    fun cachedHomePayloadsIfFresh(): List<String> {
+        val now = System.currentTimeMillis()
+        return if (cachedHomePayloads.isNotEmpty() && now - homePayloadsFetchedAtMs < HOME_CACHE_TTL_MS) {
+            cachedHomePayloads
+        } else {
+            emptyList()
+        }
+    }
+
     suspend fun harvestHomePayloads(forceRefresh: Boolean = false): List<String> {
         val cookie = AppSettings.spotifySpdcToken.value
         if (cookie.isBlank()) return emptyList()
@@ -186,7 +196,7 @@ object SpotifyToken {
             val gotHome = withTimeoutOrNull(HOME_HARVEST_TIMEOUT_MS) { homeReady.await() } == true
             if (gotHome) {
                 // Brief grace window for secondary home/recently-played GraphQL responses to land.
-                delay(1_200L)
+                delay(350L)
             }
             payloads.toList()
         } catch (e: Exception) {

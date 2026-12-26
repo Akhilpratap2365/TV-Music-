@@ -500,9 +500,9 @@ object AppleMusicTvRepository {
             if (songs.isEmpty()) return@withContext emptyList<Song>() to 0
             val safeStart = startIndex.coerceIn(0, songs.lastIndex)
             recordPlayed(songs[safeStart])
-            val windowEnd = (safeStart + 20).coerceAtMost(songs.size)
+            val windowEnd = (safeStart + 4).coerceAtMost(songs.size)
             val window = songs.subList(safeStart, windowEnd)
-            val gate = Semaphore(3)
+            val gate = Semaphore(4)
 
             val resolved = coroutineScope {
                 window.map { song ->
