@@ -392,9 +392,9 @@ fun TvDialog(
     var sawConfirmDown by remember { mutableStateOf(false) }
     val openedAtMs = remember { android.os.SystemClock.uptimeMillis() }
     LaunchedEffect(Unit) { shown = true }
-    val progress by animateFloatAsState(
+    val progressState = animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(240, easing = FastOutSlowInEasing),
+        animationSpec = tween(200, easing = FastOutSlowInEasing),
         label = "tvDialogIn",
     )
 
@@ -442,7 +442,7 @@ fun TvDialog(
                         else -> false
                     }
                 }
-                .graphicsLayer { alpha = progress }
+                .graphicsLayer { alpha = progressState.value }
                 .background(Color(0xF2111113)),
             contentAlignment = Alignment.Center,
         ) {
@@ -450,7 +450,7 @@ fun TvDialog(
                 modifier = modifier
                     .width(width)
                     .graphicsLayer {
-                        val s = 0.96f + 0.04f * progress
+                        val s = 0.96f + 0.04f * progressState.value
                         scaleX = s
                         scaleY = s
                     }

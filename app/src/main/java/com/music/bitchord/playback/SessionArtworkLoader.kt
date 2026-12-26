@@ -3,6 +3,7 @@ package com.music.bitchord.playback
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.util.LruCache
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
@@ -23,6 +24,8 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 /**
  * Routes local, SMB, cached file, Android Auto proxy, and authenticated WebDAV
@@ -61,6 +64,41 @@ internal class SessionArtworkLoader(
                 ?: error("Session artwork could not be loaded: ${effectiveUri.scheme}")
             ensureSoftwareBitmap(loaded)
         }
+    }
+
+    private val encodedArtworkCache = LruCache<String, ByteArray>(24)
+
+    /**
+     * Loads and JPEG-compresses software artwork bytes for Android TV's
+     * Quick Settings / Dashboard Now Playing card and Ambient screensaver.
+     */
+    internal suspend fun loadArtworkBytes(metadata: MediaMetadata): ByteArray? = withContext(Dispatchers.IO) {
+        val existing = metadata.artworkData
+        if (existing != null && existing.isNotEmpty()) return@withContext existing
+        val rawUri = metadata.artworkUri ?: return@withContext null
+        val effectiveUrl = if (ArtworkContentProvider.isProxyUri(rawUri)) {
+            ArtworkContentProvider.resolveOriginal(
+                rawUri,
+                metadata.extras?.getString(EXTRA_ORIGINAL_ARTWORK_URI),
+            ) ?: rawUri.toString()
+        } else {
+            rawUri.toString()
+        }
+        encodedArtworkCache.get(effectiveUrl)?.let { return@withContext it }
+        val request = ImageRequest.Builder(context)
+            .data(effectiveUrl)
+            .size(NOTIFICATION_ART_PX)
+            .allowHardware(false)
+            .build()
+        val result = SingletonImageLoader.get(context).execute(request)
+        val bitmap = (result as? SuccessResult)?.image?.toBitmap() ?: return@withContext null
+        val software = ensureSoftwareBitmap(bitmap)
+        val out = ByteArrayOutputStream()
+        if (!software.compress(Bitmap.CompressFormat.JPEG, 85, out)) return@withContext null
+        val bytes = out.toByteArray()
+        if (bytes.isEmpty()) return@withContext null
+        encodedArtworkCache.put(effectiveUrl, bytes)
+        bytes
     }
 
     override fun loadBitmapFromMetadata(metadata: MediaMetadata): ListenableFuture<Bitmap>? {

@@ -399,7 +399,7 @@ fun TvNowPlayingScreen(
                 .focusable(),
         )
 
-        val dim by animateFloatAsState(if (upNextOpen) 0.12f else 1f, tween(280), label = "stageDim")
+        val dimState = animateFloatAsState(if (upNextOpen) 0.12f else 1f, tween(260), label = "stageDim")
         AnimatedContent(
             targetState = activeLayout,
             transitionSpec = {
@@ -427,7 +427,7 @@ fun TvNowPlayingScreen(
                 accent = accent,
                 controlsVisible = controlsVisible,
                 onSeek = { mediaController?.seekTo(it) },
-                modifier = Modifier.graphicsLayer { alpha = dim },
+                modifier = Modifier.graphicsLayer { alpha = dimState.value },
             )
             NowPlayingLayout.VINYL -> TvVinylNowPlayingStage(
                 song = song,
@@ -448,7 +448,7 @@ fun TvNowPlayingScreen(
                 reduceBlur = reduceBlur,
                 controlsVisible = controlsVisible,
                 onSeek = { mediaController?.seekTo(it) },
-                modifier = Modifier.graphicsLayer { alpha = dim },
+                modifier = Modifier.graphicsLayer { alpha = dimState.value },
             )
             NowPlayingLayout.POSTER -> TvPosterNowPlayingStage(
                 song = song,
@@ -469,7 +469,7 @@ fun TvNowPlayingScreen(
                 reduceMotion = reduceMotion,
                 controlsVisible = controlsVisible,
                 onSeek = { mediaController?.seekTo(it) },
-                modifier = Modifier.graphicsLayer { alpha = dim },
+                modifier = Modifier.graphicsLayer { alpha = dimState.value },
             )
             NowPlayingLayout.TAPE_DECK -> TvTapeDeckNowPlayingStage(
                 song = song,
@@ -495,7 +495,7 @@ fun TvNowPlayingScreen(
                 reduceMotion = reduceMotion,
                 controlsVisible = controlsVisible,
                 onSeek = { mediaController?.seekTo(it) },
-                modifier = Modifier.graphicsLayer { alpha = dim },
+                modifier = Modifier.graphicsLayer { alpha = dimState.value },
             )
             NowPlayingLayout.SPEAKER -> TvSpeakerNowPlayingStage(
                 song = song,
@@ -519,7 +519,7 @@ fun TvNowPlayingScreen(
                 reduceMotion = reduceMotion,
                 controlsVisible = controlsVisible,
                 onSeek = { mediaController?.seekTo(it) },
-                modifier = Modifier.graphicsLayer { alpha = dim },
+                modifier = Modifier.graphicsLayer { alpha = dimState.value },
             )
         }
         }

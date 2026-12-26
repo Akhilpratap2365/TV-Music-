@@ -82,6 +82,7 @@ import android.view.KeyEvent
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import com.music.bitchord.playback.PlayerDeepLink
 import com.music.bitchord.playback.PlayerState
 import com.music.bitchord.playback.playSongs
 import com.music.bitchord.ui.MainViewModel
@@ -120,6 +121,7 @@ import com.music.bitchord.ui.tv.theme.TvThemeColors
 import com.music.bitchord.ui.tv.theme.TvType
 import kotlinx.coroutines.delay
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.draw.drawWithCache
 
 /** The tabs of the top bar. Now Playing is a tab too, but it opens the player rather than a page. */
 enum class TvDestination(val label: String) {
@@ -150,6 +152,15 @@ fun TvApp(
     val setupVersionCompleted by TvSettings.tvSetupVersionCompleted.collectAsState()
     var isRunningSetup by remember(setupVersionCompleted) { mutableStateOf(setupVersionCompleted == 0) }
     var isNowPlayingOpen by remember { mutableStateOf(false) }
+    val pendingOpenPlayer by PlayerDeepLink.pending.collectAsState()
+
+    // Jump straight to full Now Playing when launched from Google TV's Quick Settings / Dashboard media card.
+    LaunchedEffect(pendingOpenPlayer, isRunningSetup, playerState.song) {
+        if (pendingOpenPlayer && !isRunningSetup && playerState.song != null) {
+            isNowPlayingOpen = true
+            PlayerDeepLink.handled()
+        }
+    }
     val googleAccounts by viewModel.googleAccounts.collectAsState()
     val activeAccountId by viewModel.activeAccountId.collectAsState()
     val activeProfileId by viewModel.activeProfileId.collectAsState()
@@ -519,19 +530,25 @@ private fun Modifier.tvCanvas(artworkUrl: String?): Modifier {
         artworkUrl = if (palette.tintsCanvas) artworkUrl else null,
         defaultColor = palette.canvasTop,
     )
-    val tint = animateColorAsState(tintSource, tween(900), label = "canvasTint")
+    val tint = animateColorAsState(tintSource, tween(520, easing = FastOutSlowInEasing), label = "canvasTint")
     val top = palette.canvasTop
     val bottom = palette.canvasBottom
-    return drawBehind {
-        drawRect(Brush.verticalGradient(listOf(top, bottom)))
-        if (palette.tintsCanvas) {
-            drawRect(
-                Brush.radialGradient(
-                    colors = listOf(tint.value.copy(alpha = 0.55f), Color.Transparent),
-                    center = Offset(size.width * 0.5f, -size.height * 0.15f),
-                    radius = size.width * 0.75f,
-                ),
-            )
+    val tintsCanvas = palette.tintsCanvas
+    return drawWithCache {
+        val baseGradient = Brush.verticalGradient(listOf(top, bottom))
+        val radialCenter = Offset(size.width * 0.5f, -size.height * 0.15f)
+        val radialRadius = (size.width * 0.75f).coerceAtLeast(1f)
+        onDrawBehind {
+            drawRect(baseGradient)
+            if (tintsCanvas) {
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(tint.value.copy(alpha = 0.55f), Color.Transparent),
+                        center = radialCenter,
+                        radius = radialRadius,
+                    ),
+                )
+            }
         }
     }
 }
@@ -680,19 +697,19 @@ private fun TvMainShell(
 
     // The bar floats over pushed pages too, stepping aside as they scroll.
     val barVisible = !chrome.contentScrolled || barHasFocus
-    val barProgress by animateFloatAsState(
+    val barProgressState = animateFloatAsState(
         if (barVisible) 1f else 0f,
-        tween(280, easing = FastOutSlowInEasing),
+        tween(240, easing = FastOutSlowInEasing),
         label = "barProgress",
     )
-    val shellAlpha by animateFloatAsState(
+    val shellAlphaState = animateFloatAsState(
         if (covered) 0f else 1f,
-        tween(220, easing = FastOutSlowInEasing),
+        tween(200, easing = FastOutSlowInEasing),
         label = "shellAlpha",
     )
-    val basePageAlpha by animateFloatAsState(
+    val basePageAlphaState = animateFloatAsState(
         if (activeDetail == null) 1f else 0f,
-        tween(200, easing = FastOutSlowInEasing),
+        tween(180, easing = FastOutSlowInEasing),
         label = "basePageAlpha",
     )
 
@@ -700,7 +717,7 @@ private fun TvMainShell(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = shellAlpha }
+                .graphicsLayer { alpha = shellAlphaState.value }
                 .focusProperties { onEnter = { if (covered) cancelFocusChange() } }
                 .focusGroup(),
         ) {
@@ -709,7 +726,7 @@ private fun TvMainShell(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = basePageAlpha }
+                    .graphicsLayer { alpha = basePageAlphaState.value }
                     .focusProperties { onEnter = { if (detailStack.isNotEmpty()) cancelFocusChange() } }
                     .focusGroup(),
             ) {
@@ -831,8 +848,9 @@ private fun TvMainShell(
                     .align(Alignment.TopCenter)
                     .zIndex(10f)
                     .graphicsLayer {
-                        alpha = barProgress
-                        translationY = -(1f - barProgress) * 72.dp.toPx()
+                        val p = barProgressState.value
+                        alpha = p
+                        translationY = -(1f - p) * 72.dp.toPx()
                     }
                     .onFocusChanged { barHasFocus = it.hasFocus },
             )

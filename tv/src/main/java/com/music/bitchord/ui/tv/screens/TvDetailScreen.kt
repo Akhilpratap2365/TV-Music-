@@ -419,11 +419,11 @@ private fun TvReleaseHeader(
         val shape = RoundedCornerShape(10.dp)
         TvArtwork(
             url = artworkUrl,
-            px = 800,
+            px = 512,
             shape = shape,
             modifier = Modifier
                 .size(232.dp)
-                .shadow(24.dp, shape),
+                .shadow(12.dp, shape),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(

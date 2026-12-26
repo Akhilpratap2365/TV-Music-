@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
 import android.widget.Toast
@@ -203,6 +204,11 @@ class PlaybackService : MediaLibraryService() {
 
     private var mediaSession: MediaLibrarySession? = null
     private var sessionFacade: StableSessionPlayer? = null
+    private var sessionArtworkLoader: SessionArtworkLoader? = null
+    private var tvArtworkEmbedJob: Job? = null
+    private val isLeanbackTv: Boolean by lazy {
+        packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
     private val runtime = Runtime.getRuntime()
     private val memoryBudget by lazy {
         PlaybackMemoryBudget(runtime.maxMemory(), getSystemService(ActivityManager::class.java)?.isLowRamDevice == true)
@@ -1170,6 +1176,7 @@ class PlaybackService : MediaLibraryService() {
             lyrics.load()
             if (exoPlayer.isPlaying) lyrics.start()
             buttons.refreshCustomLayouts()
+            embedTvSessionArtwork(mediaItem)
         }
 
         /**
@@ -1623,7 +1630,9 @@ class PlaybackService : MediaLibraryService() {
             LibraryCallback(this, scope, songCache, catalog, queue, libraryHost),
         )
             .setId(SESSION_ID)
-            .setBitmapLoader(CacheBitmapLoader(SessionArtworkLoader(this, scope)))
+            .setBitmapLoader(
+                CacheBitmapLoader(SessionArtworkLoader(this, scope).also { sessionArtworkLoader = it })
+            )
             .setSessionActivity(sessionActivity())
             .setSessionExtras(transportSlotReservations())
             .build()
@@ -1643,6 +1652,7 @@ class PlaybackService : MediaLibraryService() {
                 publishWidgetState()
                 buttons.refreshCustomLayouts()
                 WearBridge.republish(this, exoPlayer)
+                embedTvSessionArtwork(exoPlayer.currentMediaItem)
                 queue.loadAutoplayForCurrentTrack()
             },
             onEmpty = {
@@ -1984,6 +1994,7 @@ class PlaybackService : MediaLibraryService() {
         queue.autoplayLoadJob = null
         queue.autoplaySeed = null
         queue.loadAutoplayForCurrentTrack()
+        embedTvSessionArtwork(incoming.currentMediaItem)
     }
 
     /**
@@ -2016,7 +2027,8 @@ class PlaybackService : MediaLibraryService() {
             .addCategory(Intent.CATEGORY_LAUNCHER)
             // MainActivity is singleTask, so this resumes the existing task
             // rather than stacking a second copy of the UI.
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(PlayerDeepLink.EXTRA_OPEN_PLAYER, true),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -2026,6 +2038,46 @@ class PlaybackService : MediaLibraryService() {
      * queue actually moving on. Cleared by the transition it describes.
      */
     private var swappingMediaId: String? = null
+
+    /**
+     * Loads and attaches JPEG artwork bytes to [StableSessionPlayer] on Android TV
+     * so Google TV's Quick Settings / Dashboard "Now Playing" card and Ambient
+     * screensaver reliably show album covers alongside media controls.
+     */
+    private fun embedTvSessionArtwork(mediaItem: MediaItem?) {
+        if (!isLeanbackTv) return
+        tvArtworkEmbedJob?.cancel()
+        tvArtworkEmbedJob = null
+        val item = mediaItem
+        val mediaId = item?.mediaId
+        if (item == null || mediaId.isNullOrBlank()) {
+            sessionFacade?.setTvEmbeddedArtwork(null, null)
+            return
+        }
+        val existing = item.mediaMetadata.artworkData
+        if (existing != null && existing.isNotEmpty()) {
+            sessionFacade?.setTvEmbeddedArtwork(null, null)
+            return
+        }
+        if (item.mediaMetadata.artworkUri == null) {
+            sessionFacade?.setTvEmbeddedArtwork(null, null)
+            return
+        }
+        val loader = sessionArtworkLoader ?: return
+        tvArtworkEmbedJob = scope.launch {
+            val bytes = try {
+                loader.loadArtworkBytes(item.mediaMetadata)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
+            withContext(Dispatchers.Main) {
+                if (player?.currentMediaItem?.mediaId != mediaId) return@withContext
+                sessionFacade?.setTvEmbeddedArtwork(mediaId, bytes)
+            }
+        }
+    }
 
     /**
      * Replaces the playing track's audio with [stream], keeping the position.

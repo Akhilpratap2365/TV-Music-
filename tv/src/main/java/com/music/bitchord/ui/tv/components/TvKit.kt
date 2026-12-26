@@ -104,6 +104,8 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Scale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Focus
@@ -140,8 +142,8 @@ fun Modifier.tvLift(
         label = "tvLiftScale",
     )
     val shadow = animateDpAsState(
-        targetValue = if (focused && !pressed) elevation else 0.dp,
-        animationSpec = LiftDpSpring,
+        targetValue = if (focused && !pressed) elevation.coerceAtMost(8.dp) else 0.dp,
+        animationSpec = tween(140, easing = FastOutSlowInEasing),
         label = "tvLiftShadow",
     )
     val ringAlpha = animateFloatAsState(
@@ -977,15 +979,15 @@ fun TvActivityIndicator(
     size: Dp = 24.dp,
     color: Color = Color.White,
 ) {
-    val transition = rememberInfiniteTransition(label = "tvSpinner")
-    val step = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 8f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = 840, easing = LinearEasing)),
-        label = "tvSpinnerStep",
-    )
+    val headState = remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            delay(105L)
+            headState.intValue = (headState.intValue + 1) % 8
+        }
+    }
     Canvas(modifier = modifier.size(size)) {
-        val head = floor(step.value).toInt() % 8
+        val head = headState.intValue
         val radius = this.size.minDimension / 2f
         val stroke = radius * 0.2f
         for (i in 0 until 8) {

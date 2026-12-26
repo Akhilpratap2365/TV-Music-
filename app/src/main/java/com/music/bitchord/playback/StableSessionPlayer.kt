@@ -57,6 +57,22 @@ internal class StableSessionPlayer(
     /** Position of an unannounced jump, reported once by the next state. */
     @Volatile private var pendingJumpMs = C.TIME_UNSET
     @Volatile private var lastGoodState: State? = null
+    @Volatile private var tvArtworkMediaId: String? = null
+    @Volatile private var tvArtworkBytes: ByteArray? = null
+
+    /**
+     * Supplies decoded JPEG artwork bytes for the currently playing item so
+     * Google TV's Quick Settings / Dashboard "Now Playing" card and Ambient
+     * screensaver display album art reliably without mutating ExoPlayer's
+     * playlist or interrupting audio playback.
+     */
+    fun setTvEmbeddedArtwork(mediaId: String?, bytes: ByteArray?) {
+        if (released) return
+        if (tvArtworkMediaId == mediaId && tvArtworkBytes.contentEquals(bytes)) return
+        tvArtworkMediaId = mediaId
+        tvArtworkBytes = bytes
+        invalidateState()
+    }
 
     private val relay = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -151,7 +167,22 @@ internal class StableSessionPlayer(
             .setPlaylist(
                 if (timeline.isEmpty) timeline else QueueOrderTimeline(timeline, p.currentMediaItemIndex, p.duration),
                 p.currentTracks,
-                p.mediaMetadata,
+                run {
+                    val baseMetadata = p.mediaMetadata
+                    val currentId = p.currentMediaItem?.mediaId
+                    val embeddedArt = if (currentId != null && currentId == tvArtworkMediaId) tvArtworkBytes else null
+                    if (
+                        embeddedArt != null &&
+                        embeddedArt.isNotEmpty() &&
+                        baseMetadata.artworkData?.isNotEmpty() != true
+                    ) {
+                        baseMetadata.buildUpon()
+                            .setArtworkData(embeddedArt, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                            .build()
+                    } else {
+                        baseMetadata
+                    }
+                },
             )
             .setPlaylistMetadata(p.playlistMetadata)
             .setCurrentMediaItemIndex(p.currentMediaItemIndex)

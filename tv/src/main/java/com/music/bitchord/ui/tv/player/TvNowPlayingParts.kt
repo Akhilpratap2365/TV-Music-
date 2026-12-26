@@ -139,6 +139,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import kotlinx.coroutines.isActive
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Backdrop
@@ -406,7 +407,8 @@ internal fun TvNowPlayingStage(
         canvas = null
         canvas = if (allowCanvas) CanvasRepository.canvasFor(song) else null
     }
-    val side by animateFloatAsState(if (showLyrics) 1f else 0f, tween(520, easing = FastOutSlowInEasing), label = "artToSide")
+    val sideState = animateFloatAsState(if (showLyrics) 1f else 0f, tween(420, easing = FluidEasing), label = "artToSide")
+    val showLyricsPanel by remember(showLyrics) { derivedStateOf { showLyrics || sideState.value > 0f } }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val centredSize = (maxHeight * 0.62f).coerceAtMost(320.dp)
@@ -423,12 +425,13 @@ internal fun TvNowPlayingStage(
                 .offset(x = centredX, y = centredY)
                 .size(centredSize)
                 .graphicsLayer {
-                    val scale = lerp(1f, sideSize / centredSize, side)
+                    val s = sideState.value
+                    val scale = lerp(1f, sideSize / centredSize, s)
                     transformOrigin = TransformOrigin(0f, 0f)
                     scaleX = scale
                     scaleY = scale
-                    translationX = lerp(0f, (sideStart - centredX).toPx(), side)
-                    translationY = lerp(0f, (sideY - centredY).toPx(), side)
+                    translationX = lerp(0f, (sideStart - centredX).toPx(), s)
+                    translationY = lerp(0f, (sideY - centredY).toPx(), s)
                     shadowElevation = 29.dp.toPx()
                     this.shape = shape
                     clip = true
@@ -464,12 +467,13 @@ internal fun TvNowPlayingStage(
                     .offset(x = centredX, y = centredY + centredSize + captionGap)
                     .width(centredSize)
                     .graphicsLayer {
-                        val scale = lerp(1f, sideSize / centredSize, side)
+                        val s = sideState.value
+                        val scale = lerp(1f, sideSize / centredSize, s)
                         transformOrigin = TransformOrigin(0f, 0f)
                         scaleX = scale
                         scaleY = scale
-                        translationX = lerp(0f, (sideStart - centredX).toPx(), side)
-                        translationY = lerp(0f, (sideCaptionY - (centredY + centredSize + captionGap)).toPx(), side)
+                        translationX = lerp(0f, (sideStart - centredX).toPx(), s)
+                        translationY = lerp(0f, (sideCaptionY - (centredY + centredSize + captionGap)).toPx(), s)
                         alpha = captionShown
                     },
             ) { currentSong ->
@@ -496,7 +500,7 @@ internal fun TvNowPlayingStage(
             }
         }
 
-        if (showLyrics || side > 0f) {
+        if (showLyricsPanel) {
             TvLyricsPane(
                 song = song,
                 lyrics = lyrics,
@@ -517,7 +521,7 @@ internal fun TvNowPlayingStage(
                         bottom = if (interactiveLyrics) 44.dp else 0.dp,
                     )
                     .fillMaxHeight()
-                    .graphicsLayer { alpha = side },
+                    .graphicsLayer { alpha = sideState.value },
             )
         }
     }
@@ -1145,10 +1149,15 @@ private fun TvScrubber(
     val focused by interaction.collectIsFocusedAsState()
     var hadFocus by remember { mutableStateOf(false) }
     val frame = remember { mutableLongStateOf(0L) }
+    // Throttled to ~10 Hz (100 ms): eliminates 60-72 fps Choreographer wakeups on TV while keeping scrub bar smooth.
     LaunchedEffect(isPlaying) {
-        if (isPlaying) while (true) withFrameNanos { frame.longValue = it }
+        if (!isPlaying) return@LaunchedEffect
+        while (isActive) {
+            frame.longValue = System.nanoTime()
+            delay(100L)
+        }
     }
-    val thickness by animateDpAsState(if (focused) 6.dp else 4.dp, tween(160), label = "scrubThickness")
+    val thicknessState = animateDpAsState(if (focused) 6.dp else 4.dp, tween(160), label = "scrubThickness")
 
     Column {
         Box(
@@ -1192,7 +1201,7 @@ private fun TvScrubber(
                     val shown = scrubTarget ?: livePosition(position, isPlaying, now, durationMs)
                     if (size.width <= 0f) return@drawBehind
                     val fraction = if (durationMs > 0) (shown.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-                    val h = thickness.toPx()
+                    val h = thicknessState.value.toPx()
                     val top = (size.height - h) / 2f
                     val radius = CornerRadius(h / 2f)
                     drawRoundRect(
