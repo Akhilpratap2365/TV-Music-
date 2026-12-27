@@ -7,6 +7,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.res.painterResource
+import com.music.bitchord.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -113,6 +117,12 @@ private fun sourceAccent(source: AppMusicSource): Color = when (source) {
     AppMusicSource.SPOTIFY -> SpotifyAccent
     AppMusicSource.APPLE_MUSIC -> AppleAccent
     AppMusicSource.YOUTUBE_MUSIC -> Color.White
+}
+
+private fun sourceLogoRes(source: AppMusicSource): Int = when (source) {
+    AppMusicSource.YOUTUBE_MUSIC -> R.drawable.ic_app_source_yt_music_dark
+    AppMusicSource.SPOTIFY -> R.drawable.ic_app_source_spotify_dark
+    AppMusicSource.APPLE_MUSIC -> R.drawable.ic_app_source_apple_music_dark
 }
 
 private fun guessBrowseType(browseId: String): BrowseType = when {
@@ -672,29 +682,22 @@ private fun SourceHeaderBanner(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Box(
+                    Image(
+                        painter = painterResource(sourceLogoRes(source)),
+                        contentDescription = source.label,
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(accent),
+                            .height(22.dp)
+                            .widthIn(max = 112.dp),
                     )
-                    Column {
-                        Text(
-                            text = source.label,
-                            color = Color.White,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = if (isSignedIn) "Account connected · Synced feed & playlists" else "Public charts active · Sign in for your playlists",
-                            color = SrcSecondary,
-                            fontSize = 12.sp,
-                        )
-                    }
+                    Text(
+                        text = if (isSignedIn) "Account connected · Synced feed & playlists" else "Public charts active · Sign in for your playlists",
+                        color = SrcSecondary,
+                        fontSize = 12.sp,
+                    )
                 }
                 IconButton(onClick = onRefresh, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = Color.White, modifier = Modifier.size(20.dp))
@@ -1029,11 +1032,13 @@ private fun MobileSourceDetailDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = source.label,
-                    color = accent,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
+                Image(
+                    painter = painterResource(sourceLogoRes(source)),
+                    contentDescription = source.label,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .height(20.dp)
+                        .widthIn(max = 100.dp),
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)

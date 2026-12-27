@@ -31,6 +31,11 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Upgrade
 import com.music.bitchord.data.settings.AppMusicSourceStore
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.layout.ContentScale
 import com.music.bitchord.remote.TvRemoteClient
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -480,18 +485,32 @@ private fun AppTopBarActions(
                 },
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
             ) {
+                AnimatedContent(
+                    targetState = activeSource,
+                    transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(140))) },
+                    label = "mobileSourceLogo",
+                ) { source ->
+                    Image(
+                        painter = painterResource(
+                            when (source) {
+                                AppMusicSource.YOUTUBE_MUSIC -> R.drawable.ic_app_source_yt_music_dark
+                                AppMusicSource.SPOTIFY -> R.drawable.ic_app_source_spotify_dark
+                                AppMusicSource.APPLE_MUSIC -> R.drawable.ic_app_source_apple_music_dark
+                            },
+                        ),
+                        contentDescription = source.label,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .height(18.dp)
+                            .widthIn(max = 86.dp),
+                    )
+                }
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(5.dp))
                 Icon(
                     imageVector = Icons.Rounded.SwapHoriz,
                     contentDescription = "Switch music source",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(16.dp),
-                )
-                androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = activeSource.shortLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                    modifier = Modifier.size(15.dp),
                 )
             }
             IconButton(
