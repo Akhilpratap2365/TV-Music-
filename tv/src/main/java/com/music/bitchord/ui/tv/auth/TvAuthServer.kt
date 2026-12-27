@@ -351,7 +351,7 @@ object TvAuthServer {
         }
 
         try {
-            val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            val interfaces = NetworkInterface.getNetworkInterfaces()?.let { java.util.Collections.list(it) }.orEmpty()
                 .filter { iface ->
                     if (iface.isLoopback || !iface.isUp || iface.isVirtual) return@filter false
                     val name = iface.name.orEmpty().lowercase()
@@ -805,7 +805,7 @@ object TvAuthServer {
                     }
                 }
                 if (blockedBy != null) {
-                    val safeName = blockedBy.replace(""", "")
+                    val safeName = blockedBy.replace('"', '\'')
                     sendJsonResponse(
                         output,
                         409,
@@ -896,7 +896,7 @@ object TvAuthServer {
                             if (h == null) TvCommandResult(TvCommandStatus.UNAVAILABLE, "Pause handler unavailable")
                             else runBlocking(Dispatchers.IO) { withTimeoutOrNull(COMMAND_TIMEOUT_MS) { h.invoke() } }
                         }
-                        "play_pause" -> {
+                        "play_pause", "toggle" -> {
                             val h = onPlayPauseAction
                             if (h == null) TvCommandResult(TvCommandStatus.UNAVAILABLE, "Play/Pause handler unavailable")
                             else runBlocking(Dispatchers.IO) { withTimeoutOrNull(COMMAND_TIMEOUT_MS) { h.invoke() } }
@@ -926,10 +926,11 @@ object TvAuthServer {
                             if (h == null) TvCommandResult(TvCommandStatus.UNAVAILABLE, "D-pad handler unavailable")
                             else runBlocking(Dispatchers.IO) { withTimeoutOrNull(COMMAND_TIMEOUT_MS) { h.invoke(action) } }
                         }
-                        "shuffle", "repeat", "vol_up", "vol_down", "vol_mute", "toggle_now_playing" -> {
+                        "shuffle", "repeat", "vol_up", "vol_down", "vol_mute", "toggle_now_playing", "open_player" -> {
                             val h = onExtraAction
+                            val mapped = if (action == "open_player") "toggle_now_playing" else action
                             if (h == null) TvCommandResult(TvCommandStatus.UNAVAILABLE, "Action handler unavailable")
-                            else runBlocking(Dispatchers.IO) { withTimeoutOrNull(COMMAND_TIMEOUT_MS) { h.invoke(action) } }
+                            else runBlocking(Dispatchers.IO) { withTimeoutOrNull(COMMAND_TIMEOUT_MS) { h.invoke(mapped) } }
                         }
                         else -> TvCommandResult(TvCommandStatus.INVALID, "Unknown action")
                     }

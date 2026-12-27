@@ -281,11 +281,11 @@ object PhoneMediaBridgeServer {
     }
 
     private fun findLanIpv4(): String? = runCatching {
-        val ifaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+        val ifaces = NetworkInterface.getNetworkInterfaces()?.let { java.util.Collections.list(it) }.orEmpty()
         val candidates = mutableListOf<String>()
         for (iface in ifaces) {
             if (!iface.isUp || iface.isLoopback || iface.isVirtual) continue
-            for (addr in iface.inetAddresses.toList()) {
+            for (addr in java.util.Collections.list(iface.inetAddresses)) {
                 if (addr is Inet4Address && !addr.isLoopbackAddress) {
                     val host = addr.hostAddress ?: continue
                     if (host.startsWith("192.168.") || host.startsWith("10.") || host.startsWith("172.")) {
