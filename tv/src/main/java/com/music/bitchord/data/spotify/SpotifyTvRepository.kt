@@ -365,8 +365,8 @@ object SpotifyTvRepository {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return@runCatching emptyList()
 
-            val bearer = SpotifyToken.accessToken()
-            val clientToken = SpotifyToken.clientToken()
+            val bearer = withTimeoutOrNull(4_000L) { SpotifyToken.accessToken() }
+            val clientToken = withTimeoutOrNull(3_000L) { SpotifyToken.clientToken() }
             val market = currentMarket()
 
             val types = when (filter) {
@@ -385,7 +385,7 @@ object SpotifyTvRepository {
                     .addQueryParameter("limit", "20")
                     .build()
                     .toString()
-                val body = spotifyGet(url, bearer, clientToken)
+                val body = withTimeoutOrNull(4_500L) { spotifyGet(url, bearer, clientToken) }
                 if (!body.isNullOrBlank()) {
                     parseSearchBody(body, filter)
                 } else {

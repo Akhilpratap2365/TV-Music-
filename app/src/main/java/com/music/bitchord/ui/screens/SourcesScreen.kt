@@ -211,6 +211,43 @@ fun SourcesScreen(
     ) {
         SettingsPageTitle(stringResource(R.string.source))
 
+        val appleToken by AppSettings.appleMusicUserToken.collectAsStateWithLifecycle()
+        var showAppleSignIn by remember { mutableStateOf(false) }
+        if (showAppleSignIn) {
+            com.music.bitchord.ui.sources.MobileAppleMusicSignInDialog(
+                onDismiss = { showAppleSignIn = false },
+                onSignedIn = {
+                    showAppleSignIn = false
+                    com.music.bitchord.data.apple.AppleMusicAppRepository.requestSync()
+                },
+            )
+        }
+        if (!localOnly) SettingsGroup(
+            header = "Apple Music",
+            footer = "Connect your Apple Music account to sync your feed, playlists, and library when Apple Music is selected.",
+        ) {
+            SettingsRow(
+                icon = SfIcons.PlayCircle,
+                title = if (appleToken.isNotBlank()) "Apple Music Connected" else "Sign in to Apple Music",
+                subtitle = if (appleToken.isNotBlank()) "Tap to update session" else "Connect account to sync library & playlists",
+                onClick = { showAppleSignIn = true },
+            )
+            if (appleToken.isNotBlank()) {
+                SettingsRow(
+                    icon = SfIcons.Cloud,
+                    title = "Sync Apple Music Now",
+                    subtitle = "Refresh home feed, playlists, and library",
+                    onClick = { com.music.bitchord.data.apple.AppleMusicAppRepository.requestSync() },
+                )
+                SettingsRow(
+                    icon = SfIcons.DeleteSweep,
+                    title = "Disconnect Apple Music",
+                    subtitle = "Remove saved Apple Music session token",
+                    onClick = { AppSettings.setAppleMusicAuth("") },
+                )
+            }
+        }
+
         if (!localOnly) SettingsGroup(
             header = stringResource(R.string.sources_order_header),
             footer = buildString {

@@ -273,9 +273,12 @@ internal class AppPlaybackActions(
         boundedContext: Boolean = false,
         continuationToken: String? = null,
     ) {
-        if (allSongs.getOrNull(allIndex)?.isUnresolvedSpotify == true) return
-        val hasUnresolved = allSongs.any { it.isUnresolvedSpotify }
-        val songs = if (hasUnresolved) allSongs.filterNot { it.isUnresolvedSpotify } else allSongs
+        val isBlockedPlaceholder: (Song) -> Boolean = {
+            it.isUnresolvedSpotify && !com.music.bitchord.data.spotify.SpotifyAppRepository.isSpotifySong(it)
+        }
+        if (allSongs.getOrNull(allIndex)?.let(isBlockedPlaceholder) == true) return
+        val hasUnresolved = allSongs.any(isBlockedPlaceholder)
+        val songs = if (hasUnresolved) allSongs.filterNot(isBlockedPlaceholder) else allSongs
         val index = if (hasUnresolved) {
             songs.indexOf(allSongs.getOrNull(allIndex)).coerceAtLeast(0)
         } else {
@@ -373,13 +376,28 @@ internal class AppPlaybackActions(
         playFrom(songs, index, source)
     }
 
+    private suspend fun resolveExternalSong(song: Song): Song = when {
+        com.music.bitchord.data.spotify.SpotifyAppRepository.isSpotifySong(song) -> {
+            com.music.bitchord.data.spotify.SpotifyAppRepository.recordPlayed(song)
+            com.music.bitchord.data.spotify.SpotifyAppRepository.resolveSingleSong(song) ?: song
+        }
+        com.music.bitchord.data.apple.AppleMusicAppRepository.isAppleSong(song) -> {
+            com.music.bitchord.data.apple.AppleMusicAppRepository.recordPlayed(song)
+            com.music.bitchord.data.apple.AppleMusicAppRepository.resolveSingleSong(song) ?: song
+        }
+        else -> song
+    }
+
     fun playRadio(song: Song, source: QueueSource) {
         if (com.music.bitchord.remote.TvRemoteClient.isConnected) {
-            com.music.bitchord.remote.TvRemoteClient.playOnTv(song) { ok ->
-                shell.showQueueNotice(
-                    if (ok) "Playing on TV: ${song.title}"
-                    else "Could not send track to TV",
-                )
+            scope.launch {
+                val resolved = resolveExternalSong(song)
+                com.music.bitchord.remote.TvRemoteClient.playOnTv(resolved) { ok ->
+                    shell.showQueueNotice(
+                        if (ok) "Playing on TV: ${resolved.title}"
+                        else "Could not send track to TV",
+                    )
+                }
             }
             return
         }
@@ -391,10 +409,11 @@ internal class AppPlaybackActions(
             val currentTimeline = player.queue.takeIf { it.size == c.mediaItemCount }
                 ?: (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
             val currentIndex = c.currentMediaItemIndex
+            val resolvedSong = resolveExternalSong(song)
             val oneOffQueue = QueueCoordinator.buildOneOffQueue(
                 currentTimeline = currentTimeline,
                 currentIndex = currentIndex,
-                tappedSong = song,
+                tappedSong = resolvedSong,
                 source = source,
             )
             c.playSongs(oneOffQueue, 0)
@@ -523,11 +542,14 @@ internal class AppPlaybackActions(
 
     fun addToQueue(song: Song) {
         if (com.music.bitchord.remote.TvRemoteClient.isConnected) {
-            com.music.bitchord.remote.TvRemoteClient.addToQueueOnTv(song) { ok ->
-                shell.showQueueNotice(
-                    if (ok) "Added to TV queue: ${song.title}"
-                    else "Could not queue track on TV",
-                )
+            scope.launch {
+                val resolved = resolveExternalSong(song)
+                com.music.bitchord.remote.TvRemoteClient.addToQueueOnTv(resolved) { ok ->
+                    shell.showQueueNotice(
+                        if (ok) "Added to TV queue: ${resolved.title}"
+                        else "Could not queue track on TV",
+                    )
+                }
             }
             return
         }
@@ -562,11 +584,14 @@ internal class AppPlaybackActions(
 
     fun playNext(song: Song) {
         if (com.music.bitchord.remote.TvRemoteClient.isConnected) {
-            com.music.bitchord.remote.TvRemoteClient.playNextOnTv(song) { ok ->
-                shell.showQueueNotice(
-                    if (ok) "Playing next on TV: ${song.title}"
-                    else "Could not queue track on TV",
-                )
+            scope.launch {
+                val resolved = resolveExternalSong(song)
+                com.music.bitchord.remote.TvRemoteClient.playNextOnTv(resolved) { ok ->
+                    shell.showQueueNotice(
+                        if (ok) "Playing next on TV: ${resolved.title}"
+                        else "Could not queue track on TV",
+                    )
+                }
             }
             return
         }

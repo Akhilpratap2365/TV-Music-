@@ -441,7 +441,13 @@ private fun AppRoutePage(
             listState = shell.chromeModals.radioListState,
             refreshing = MainViewModel.Feed.MIXES in refreshing,
             onItemLongPress = actions::onShelfLongPress,
-            onSignIn = { shell.webSession = WebSessionMode.SIGN_IN },
+            onSignIn = {
+            when (activeSource) {
+                com.music.bitchord.data.settings.AppMusicSource.SPOTIFY -> navigator.push(AppRoute.Spotify)
+                com.music.bitchord.data.settings.AppMusicSource.APPLE_MUSIC -> navigator.push(AppRoute.Sources)
+                com.music.bitchord.data.settings.AppMusicSource.YOUTUBE_MUSIC -> shell.webSession = WebSessionMode.SIGN_IN
+            }
+        },
             contentPadding = listPadding,
         )
         pageRoute == AppRoute.Replay -> ReplayScreen(
@@ -845,87 +851,50 @@ private fun AppTabPage(
     exploreLabel: String,
     searchLabel: String,
 ) {
-    val activeSource by com.music.bitchord.data.settings.AppMusicSourceStore.activeSource.collectAsStateWithLifecycle()
-    val useExternalFeed = activeSource != com.music.bitchord.data.settings.AppMusicSource.YOUTUBE_MUSIC
     when (tabIndex) {
-        TAB_HOME -> if (useExternalFeed) {
-            com.music.bitchord.ui.sources.MobileSourceHomeScreen(
-                source = activeSource,
-                contentPadding = listPadding,
-                onPlaySongs = { songs, idx ->
-                    actions.playFrom(songs, idx, QueueSource(activeSource.label, PlaybackSourceType.HOME))
-                },
-                onOpenSpotifyImporter = { viewModel.navigator.push(AppRoute.Spotify) },
-                onNotice = { shell.showQueueNotice(it) },
-            )
-        } else {
-            HomeTabContent(
-                shell = shell,
-                viewModel = viewModel,
-                actions = actions,
-                player = player,
-                windowHeight = windowHeight,
-                signedIn = signedIn,
-                account = account,
-                refreshing = MainViewModel.Feed.HOME in refreshing,
-                homePull = homePull,
-                listPadding = listPadding,
-                topPicks = topPicks,
-                artworkMotion = artworkMotion,
-                replayYearBadge = replayYearBadge,
-                exploreLabel = exploreLabel,
-            )
-        }
+        TAB_HOME -> HomeTabContent(
+            shell = shell,
+            viewModel = viewModel,
+            actions = actions,
+            player = player,
+            windowHeight = windowHeight,
+            signedIn = signedIn,
+            account = account,
+            refreshing = MainViewModel.Feed.HOME in refreshing,
+            homePull = homePull,
+            listPadding = listPadding,
+            topPicks = topPicks,
+            artworkMotion = artworkMotion,
+            replayYearBadge = replayYearBadge,
+            exploreLabel = exploreLabel,
+        )
         TAB_REMOTE -> com.music.bitchord.ui.remote.TvRemoteTabScreen(
             contentPadding = listPadding,
         )
-        TAB_SEARCH -> if (useExternalFeed) {
-            com.music.bitchord.ui.sources.MobileSourceSearchScreen(
-                source = activeSource,
-                contentPadding = listPadding,
-                onPlaySongs = { songs, idx ->
-                    actions.playFrom(songs, idx, QueueSource(activeSource.label, PlaybackSourceType.SEARCH))
-                },
-                onNotice = { shell.showQueueNotice(it) },
-            )
-        } else {
-            SearchTabContent(
-                shell = shell,
-                viewModel = viewModel,
-                actions = actions,
-                player = player,
-                localOnly = localOnly,
-                listPadding = listPadding,
-                searchLabel = searchLabel,
-            )
-        }
-        else -> if (useExternalFeed) {
-            com.music.bitchord.ui.sources.MobileSourceLibraryScreen(
-                source = activeSource,
-                contentPadding = listPadding,
-                onPlaySongs = { songs, idx ->
-                    actions.playFrom(songs, idx, QueueSource(activeSource.label, PlaybackSourceType.BROWSE))
-                },
-                onOpenSpotifyImporter = { viewModel.navigator.push(AppRoute.Spotify) },
-                onNotice = { shell.showQueueNotice(it) },
-            )
-        } else {
-            LibraryTabContent(
-                shell = shell,
-                viewModel = viewModel,
-                actions = actions,
-                localOnly = localOnly,
-                signedIn = signedIn,
-                account = account,
-                refreshing = MainViewModel.Feed.LIBRARY in refreshing,
-                libraryPull = libraryPull,
-                listPadding = listPadding,
-                replay = replay,
-                replayCards = replayCards,
-                downloadedReleases = downloadedReleases,
-                localPlaylistItems = localPlaylistItems,
-            )
-        }
+        TAB_SEARCH -> SearchTabContent(
+            shell = shell,
+            viewModel = viewModel,
+            actions = actions,
+            player = player,
+            localOnly = localOnly,
+            listPadding = listPadding,
+            searchLabel = searchLabel,
+        )
+        else -> LibraryTabContent(
+            shell = shell,
+            viewModel = viewModel,
+            actions = actions,
+            localOnly = localOnly,
+            signedIn = signedIn,
+            account = account,
+            refreshing = MainViewModel.Feed.LIBRARY in refreshing,
+            libraryPull = libraryPull,
+            listPadding = listPadding,
+            replay = replay,
+            replayCards = replayCards,
+            downloadedReleases = downloadedReleases,
+            localPlaylistItems = localPlaylistItems,
+        )
     }
 }
 
@@ -1274,9 +1243,17 @@ private fun LibraryTabContent(
 ) {
     val context = LocalContext.current
     val libraryState by viewModel.library.collectAsStateWithLifecycle()
+    val activeSource by com.music.bitchord.data.settings.AppMusicSourceStore.activeSource.collectAsStateWithLifecycle()
+    val spotifyToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    val appleToken by AppSettings.appleMusicUserToken.collectAsStateWithLifecycle()
+    val effectiveSignedIn = when (activeSource) {
+        com.music.bitchord.data.settings.AppMusicSource.YOUTUBE_MUSIC -> signedIn
+        com.music.bitchord.data.settings.AppMusicSource.SPOTIFY -> spotifyToken.isNotBlank()
+        com.music.bitchord.data.settings.AppMusicSource.APPLE_MUSIC -> appleToken.isNotBlank()
+    }
     val navigator = viewModel.navigator
     LibraryScreen(
-        signedIn = signedIn,
+        signedIn = effectiveSignedIn,
         state = libraryState,
         listState = shell.libraryListState,
         onShelfItemClick = actions::onLibraryItemClick,

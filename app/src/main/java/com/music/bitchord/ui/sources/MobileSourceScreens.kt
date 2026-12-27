@@ -1182,7 +1182,7 @@ private fun MobileSourceDetailDialog(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun MobileAppleMusicSignInDialog(
+internal fun MobileAppleMusicSignInDialog(
     onDismiss: () -> Unit,
     onSignedIn: () -> Unit,
 ) {

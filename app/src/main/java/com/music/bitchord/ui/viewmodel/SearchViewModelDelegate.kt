@@ -377,10 +377,27 @@ internal class SearchViewModelDelegate(
         val refresh: Boolean = false,
     )
 
-    private fun cacheKey(query: String, filter: SearchFilter) = "${filter.name}:$query"
+    fun onMusicSourceChanged() {
+        searchCache.evictAll()
+        searchSession = null
+        val q = _query.value.trim()
+        if (q.isNotEmpty()) {
+            val id = newestRequestId.incrementAndGet()
+            _searchScrollReset.value += 1
+            searchRequests.tryEmit(SearchRequest(q, _filter.value, id, refresh = true))
+        } else {
+            _results.value = null
+        }
+    }
+
+    private fun cacheKey(query: String, filter: SearchFilter): String {
+        val src = com.music.bitchord.data.settings.AppMusicSourceStore.activeSource.value.id
+        return "$src:${filter.name}:$query"
+    }
 
     private fun prefixMatch(query: String, filter: SearchFilter): List<SearchResult>? {
-        val prefix = "${filter.name}:"
+        val src = com.music.bitchord.data.settings.AppMusicSourceStore.activeSource.value.id
+        val prefix = "$src:${filter.name}:"
         return searchCache.snapshot()
             .filterKeys { it.startsWith(prefix) && query.startsWith(it.removePrefix(prefix), true) }
             .maxByOrNull { it.key.length }
@@ -421,7 +438,17 @@ internal class SearchViewModelDelegate(
                     return@collectLatest
                 }
 
-                val result = YtMusicRepository.searchPage(request.query, request.filter, anonymous = false)
+                val activeSource = com.music.bitchord.data.settings.AppMusicSourceStore.activeSource.value
+                val result = when (activeSource) {
+                    com.music.bitchord.data.settings.AppMusicSource.SPOTIFY ->
+                        com.music.bitchord.data.spotify.SpotifyAppRepository.search(request.query, request.filter)
+                            .map { rows -> YtMusicRepository.SearchPage(rows, continuation = null) }
+                    com.music.bitchord.data.settings.AppMusicSource.APPLE_MUSIC ->
+                        com.music.bitchord.data.apple.AppleMusicAppRepository.search(request.query, request.filter)
+                            .map { rows -> YtMusicRepository.SearchPage(rows, continuation = null) }
+                    com.music.bitchord.data.settings.AppMusicSource.YOUTUBE_MUSIC ->
+                        YtMusicRepository.searchPage(request.query, request.filter, anonymous = false)
+                }
                 if (request.requestId != newestRequestId.get()) return@collectLatest
                 _results.value = result.fold(
                     onSuccess = { page -> published(page, key, request.requestId) },

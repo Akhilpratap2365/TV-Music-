@@ -26,6 +26,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -157,7 +158,7 @@ object AppleMusicTvRepository {
      */
     suspend fun loadHome(): Result<List<HomeShelf>> = withContext(Dispatchers.IO) {
         runCatching {
-            val bearer = developerToken() ?: error("Unable to connect to Apple Music.")
+            val bearer = withTimeoutOrNull(4_000L) { developerToken() } ?: error("Unable to connect to Apple Music.")
             val sf = storefront()
             val userToken = TvSettings.appleMusicUserToken.value.trim().takeIf { it.isNotBlank() }
             val localRecent = ensureLocalRecentsLoaded()
@@ -269,7 +270,7 @@ object AppleMusicTvRepository {
                     .addQueryParameter("limit", "20")
                     .build()
                     .toString()
-                val body = ampGet(url, bearer, userToken)
+                val body = withTimeoutOrNull(4_500L) { ampGet(url, bearer, userToken) }
                 if (!body.isNullOrBlank()) {
                     val results = json.parseToJsonElement(body).jsonObject["results"]?.jsonObject
                     if (results != null) {

@@ -1619,6 +1619,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
+            com.music.bitchord.data.settings.AppMusicSourceStore.activeSource.drop(1).collect {
+                loadHome()
+                loadLibrary()
+                searchDelegate.onMusicSourceChanged()
+            }
+        }
+        viewModelScope.launch {
+            com.music.bitchord.data.spotify.SpotifyAppRepository.syncEpoch.drop(1).collect {
+                if (com.music.bitchord.data.settings.AppMusicSourceStore.activeSource.value == com.music.bitchord.data.settings.AppMusicSource.SPOTIFY) {
+                    loadHome()
+                    loadLibrary()
+                }
+            }
+        }
+        viewModelScope.launch {
+            com.music.bitchord.data.apple.AppleMusicAppRepository.syncEpoch.drop(1).collect {
+                if (com.music.bitchord.data.settings.AppMusicSourceStore.activeSource.value == com.music.bitchord.data.settings.AppMusicSource.APPLE_MUSIC) {
+                    loadHome()
+                    loadLibrary()
+                }
+            }
+        }
+        viewModelScope.launch {
             com.music.bitchord.data.spotify.SpotifySnapshotCache.updates.collect { update ->
                 val cookie = AppSettings.spotifySpdcToken.value
                 if (update.accountKey != com.music.bitchord.data.spotify.SpotifySnapshotCache.accountKey(cookie)) {
@@ -1855,13 +1878,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadLibrary() {
         if (AppSettings.appMode.value == com.music.bitchord.data.settings.AppMode.LOCAL_ONLY) return
-        if (!_signedIn.value) return
+        val activeSource = com.music.bitchord.data.settings.AppMusicSourceStore.activeSource.value
+        if (activeSource == com.music.bitchord.data.settings.AppMusicSource.YOUTUBE_MUSIC && !_signedIn.value) return
         val identity = listenerKey()
         _library.value = UiState.Loading
         viewModelScope.launch { fetchLibrary(identity) }
     }
 
     private suspend fun fetchLibrary(identity: String?) {
+        val activeSource = com.music.bitchord.data.settings.AppMusicSourceStore.activeSource.value
+        if (activeSource == com.music.bitchord.data.settings.AppMusicSource.SPOTIFY) {
+            if (AppSettings.spotifySpdcToken.value.isBlank()) {
+                _library.value = UiState.Error("Sign in to Spotify in Settings → Spotify to view your library")
+                return
+            }
+            _library.value = com.music.bitchord.data.spotify.SpotifyAppRepository.loadLibrary().fold(
+                onSuccess = { UiState.Success(it) },
+                onFailure = { UiState.Error(friendlyError(it)) },
+            )
+            return
+        }
+        if (activeSource == com.music.bitchord.data.settings.AppMusicSource.APPLE_MUSIC) {
+            if (AppSettings.appleMusicUserToken.value.isBlank()) {
+                _library.value = UiState.Error("Sign in to Apple Music in Settings → Sources to view your library")
+                return
+            }
+            _library.value = com.music.bitchord.data.apple.AppleMusicAppRepository.loadLibrary().fold(
+                onSuccess = { UiState.Success(it) },
+                onFailure = { UiState.Error(friendlyError(it)) },
+            )
+            return
+        }
         val next = YtMusicRepository.library().fold(
             onSuccess = { page ->
                 // Liked Music is published with just its first page on the tab;
@@ -2145,6 +2192,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ) return
         if (browseId.startsWith(SPOTIFY_PAGE_PREFIX)) {
             openSpotifyPage(browseId, title, subtitle, thumbnailUrl)
+            return
+        }
+        if (com.music.bitchord.data.spotify.SpotifyAppRepository.isSpotifyBrowseId(browseId) ||
+            com.music.bitchord.data.apple.AppleMusicAppRepository.isAppleBrowseId(browseId)
+        ) {
+            val resolvedType = when {
+                browseId.contains(":artist:") -> BrowseType.ARTIST
+                browseId.contains(":album:") -> BrowseType.ALBUM
+                else -> BrowseType.PLAYLIST
+            }
+            _detailStack.value += DetailPage(
+                browseId = browseId,
+                title = title,
+                subtitle = subtitle,
+                thumbnailUrl = thumbnailUrl,
+                songs = UiState.Loading,
+                type = resolvedType,
+            )
+            viewModelScope.launch {
+                val res = if (com.music.bitchord.data.spotify.SpotifyAppRepository.isSpotifyBrowseId(browseId)) {
+                    com.music.bitchord.data.spotify.SpotifyAppRepository.loadDetail(
+                        browseId = browseId,
+                        fallbackTitle = title,
+                        fallbackSubtitle = subtitle,
+                        fallbackThumbnail = thumbnailUrl,
+                        type = resolvedType,
+                    )
+                } else {
+                    com.music.bitchord.data.apple.AppleMusicAppRepository.loadDetail(
+                        browseId = browseId,
+                        fallbackTitle = title,
+                        fallbackSubtitle = subtitle,
+                        fallbackThumbnail = thumbnailUrl,
+                        type = resolvedType,
+                    )
+                }
+                _detailStack.value = _detailStack.value.map { page ->
+                    if (page.browseId != browseId) {
+                        page
+                    } else {
+                        res.fold(
+                            onSuccess = { loaded -> loaded },
+                            onFailure = { err -> page.copy(songs = UiState.Error(friendlyError(err))) },
+                        )
+                    }
+                }
+            }
             return
         }
         val resolved = browseTypeOf(browseId, type)

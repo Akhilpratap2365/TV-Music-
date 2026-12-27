@@ -307,12 +307,34 @@ internal class FeedViewModelDelegate(
 
     fun loadHome() {
         if (AppSettings.appMode.value == com.music.bitchord.data.settings.AppMode.LOCAL_ONLY) return
+        val activeSource = com.music.bitchord.data.settings.AppMusicSourceStore.activeSource.value
         val identity = listenerKey()
         val generation = homeLoadGeneration.incrementAndGet()
         _home.value = UiState.Loading
         homeContinuation = null
         homeSeenTitles.clear()
         _homeLoadingMore.value = false
+        if (activeSource != com.music.bitchord.data.settings.AppMusicSource.YOUTUBE_MUSIC) {
+            _homeRecentlyPlayedLoading.value = false
+            _homePendingShelves.value = 0
+            _topPicksLoading.value = false
+            _topPicks.value = emptyList()
+            scope.launch {
+                val res = when (activeSource) {
+                    com.music.bitchord.data.settings.AppMusicSource.SPOTIFY ->
+                        com.music.bitchord.data.spotify.SpotifyAppRepository.loadHome()
+                    com.music.bitchord.data.settings.AppMusicSource.APPLE_MUSIC ->
+                        com.music.bitchord.data.apple.AppleMusicAppRepository.loadHome()
+                    com.music.bitchord.data.settings.AppMusicSource.YOUTUBE_MUSIC -> Result.success(emptyList())
+                }
+                if (!isCurrentHomeLoad(identity, generation)) return@launch
+                _home.value = res.fold(
+                    onSuccess = { UiState.Success(it) },
+                    onFailure = { UiState.Error(friendlyError(it)) },
+                )
+            }
+            return
+        }
         _homeRecentlyPlayedLoading.value = signedIn.value
         _homePendingShelves.value = 1 + YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.size
         _topPicksLoading.value = _topPicks.value == null
