@@ -114,8 +114,8 @@ internal fun rememberAppShellLabels(
     val hostOnlyMessage = stringResource(R.string.listen_together_host_only_notice)
     val removedFromCacheMessage = stringResource(R.string.removed_from_cache)
     val visibleTabIds = remember(localOnly) {
-        if (localOnly) listOf(TAB_LOCAL, TAB_LIBRARY, TAB_SEARCH)
-        else listOf(TAB_HOME, TAB_LIBRARY, TAB_LOCAL, TAB_SEARCH)
+        if (localOnly) listOf(TAB_LOCAL, TAB_LIBRARY, TAB_SEARCH, TAB_REMOTE)
+        else listOf(TAB_HOME, TAB_LIBRARY, TAB_LOCAL, TAB_SEARCH, TAB_REMOTE)
     }
     val selectedBarIndex = visibleTabIds.indexOf(selectedTab).coerceAtLeast(0)
     val tabs = remember(localOnly, home, library, localMusic, search) {

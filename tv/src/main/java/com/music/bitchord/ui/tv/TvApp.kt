@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -110,6 +111,7 @@ import com.music.bitchord.ui.tv.components.tvLift
 import com.music.bitchord.ui.tv.components.tvPlatter
 import com.music.bitchord.ui.tv.dialogs.TvAccountDialog
 import com.music.bitchord.ui.tv.dialogs.TvAppleMusicSignInDialog
+import com.music.bitchord.ui.tv.dialogs.TvPhoneRemoteDialog
 import com.music.bitchord.ui.tv.dialogs.TvSpotifySignInDialog
 import com.music.bitchord.ui.tv.dialogs.TvUpdateDialog
 import com.music.bitchord.ui.tv.display.TvRefreshRateController
@@ -583,6 +585,7 @@ fun TvApp(
     var showAccountDialog by remember { mutableStateOf(initialProfileLocked) }
     var showAppleMusicDialog by remember { mutableStateOf(false) }
     var showSpotifyDialog by remember { mutableStateOf(false) }
+    var showPhoneRemoteDialog by remember { mutableStateOf(false) }
 
     val currentActiveProfileId = remember(googleAccounts, activeAccountId, activeProfileId) {
         if (activeProfileId != null) {
@@ -658,6 +661,9 @@ fun TvApp(
                         onOpenSpotifyAccount = {
                             showSpotifyDialog = true
                         },
+                        onOpenPhoneRemote = {
+                            showPhoneRemoteDialog = true
+                        },
                         onRunSetupAgain = { isRunningSetup = true },
                     )
                     AnimatedVisibility(
@@ -703,9 +709,14 @@ fun TvApp(
                 onDismiss = { showSpotifyDialog = false },
             )
         }
+        if (showPhoneRemoteDialog && !isRunningSetup) {
+            TvPhoneRemoteDialog(
+                onDismiss = { showPhoneRemoteDialog = false },
+            )
+        }
 
         val pendingUpdate = update
-        if (pendingUpdate != null && !updateDismissed && !isRunningSetup && !showAccountDialog && !showAppleMusicDialog && !showSpotifyDialog) {
+        if (pendingUpdate != null && !updateDismissed && !isRunningSetup && !showAccountDialog && !showAppleMusicDialog && !showSpotifyDialog && !showPhoneRemoteDialog) {
             TvUpdateDialog(update = pendingUpdate, onDismiss = { updateDismissed = true })
         }
     }
@@ -753,9 +764,11 @@ private fun TvMainShell(
     playerState: PlayerState,
     covered: Boolean,
     onOpenNowPlaying: () -> Unit,
+    onOpenPhoneRemote: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenAppleMusicAccount: () -> Unit,
     onOpenSpotifyAccount: () -> Unit,
+    onOpenPhoneRemote: () -> Unit,
     onRunSetupAgain: () -> Unit,
 ) {
     val chrome = remember { TvChrome() }
@@ -1030,6 +1043,7 @@ private fun TvMainShell(
                 onSelect = select,
                 onSwitchSource = { TvSettings.toggleTvMusicSource() },
                 onOpenNowPlaying = openNowPlaying,
+                onOpenPhoneRemote = onOpenPhoneRemote,
                 onOpenAccount = {
                     when (musicSource) {
                         TvMusicSource.APPLE_MUSIC -> onOpenAppleMusicAccount()
@@ -1179,6 +1193,13 @@ private fun TvTopBar(
                 modifier = downToContent.then(if (destination == TvDestination.SEARCH) Modifier.focusRequester(tabFocus) else Modifier),
             )
             TvTabIcon(
+                icon = Icons.Rounded.QrCode2,
+                contentDescription = "Connect Phone Remote",
+                selected = false,
+                onClick = onOpenPhoneRemote,
+                modifier = downToContent,
+            )
+            TvTabIcon(
                 icon = Icons.Rounded.Settings,
                 contentDescription = "Settings",
                 selected = destination == TvDestination.SETTINGS,
@@ -1212,9 +1233,9 @@ private fun TvSourceSwitchButton(
         Icon(
             imageVector = Icons.Rounded.SwapHoriz,
             contentDescription = when (activeSource) {
-                TvMusicSource.YOUTUBE_MUSIC -> "Switch to Apple Music"
-                TvMusicSource.APPLE_MUSIC -> "Switch to Spotify"
-                TvMusicSource.SPOTIFY -> "Switch to YouTube Music"
+                TvMusicSource.YOUTUBE_MUSIC -> "Switch to Spotify"
+                TvMusicSource.SPOTIFY -> "Switch to Apple Music"
+                TvMusicSource.APPLE_MUSIC -> "Switch to YouTube Music"
             },
             tint = tint,
             modifier = Modifier.size(16.dp),

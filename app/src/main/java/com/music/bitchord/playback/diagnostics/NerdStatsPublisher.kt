@@ -203,11 +203,16 @@ internal class NerdStatsPublisher(
 
         // 6. Non-prefixed mediaId fallback to recorded source if any
         val recorded = NerdStats.sourceFor(id)
-        if (!recorded.isNullOrBlank()) return recorded
+        if (!recorded.isNullOrBlank()) {
+            if (recorded.equals("YouTube", ignoreCase = true)) {
+                return com.music.bitchord.data.settings.AppMusicSourceStore.activeSource.value.label
+            }
+            return recorded
+        }
 
-        // 7. YouTube video ID
+        // 7. Streaming video ID -> reflect active Music+ source (YouTube Music / Spotify / Apple Music)
         if (id.length == 11 || uri?.getQueryParameter("v") != null) {
-            return "YouTube"
+            return com.music.bitchord.data.settings.AppMusicSourceStore.activeSource.value.label
         }
 
         return "Unknown"

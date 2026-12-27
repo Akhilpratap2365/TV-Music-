@@ -149,6 +149,16 @@ object TvAuthServer {
     @Volatile
     private var sessionRevoked: Boolean = false
 
+    // Exclusive single-device controller lock (prevents a 2nd phone from hijacking TV)
+    private const val CLIENT_LOCK_TTL_MS = 25_000L
+    private val clientLockMonitor = Any()
+    @Volatile
+    private var activeClientId: String? = null
+    @Volatile
+    private var activeClientName: String = ""
+    @Volatile
+    private var activeClientLastSeenMs: Long = 0L
+
     @Volatile
     var sessionToken: String = generateSessionToken()
         private set
@@ -744,29 +754,27 @@ object TvAuthServer {
 
             // API endpoints accept token via X-Auth-Token header or same-origin tv_session cookie.
             // HTML pages accept ?token=, form token, tv_session cookie, or direct same-LAN entry.
-            val providedToken = if (path.startsWith("/api/")) {
-                headers["x-auth-token"] ?: cookieToken
-            } else {
-                headers["x-auth-token"]
-                    ?: parseFormParam(requestBody, "token")
-                    ?: parseQueryParam(query, "token")
-                    ?: cookieToken
-            }
+            val providedToken = headers["x-auth-token"]
+                ?: headers["x-remote-token"]
+                ?: parseFormParam(requestBody, "token")
+                ?: parseQueryParam(query, "token")
+                ?: cookieToken
 
-            // Same-LAN auto-heal: if phone and TV are on the same home Wi-Fi subnet and the user
-            // did not explicitly disconnect (sessionRevoked == false), never lock them out due to a
-            // stale cookie, old bookmark, or TV restart — roll the session token forward seamlessly.
+            val clientId = headers["x-client-id"]?.trim()?.takeIf { it.isNotBlank() }
+                ?: parseFormParam(requestBody, "clientId")?.trim()?.takeIf { it.isNotBlank() }
+                ?: client.inetAddress.hostAddress.orEmpty()
+            val clientName = (
+                headers["x-client-name"]?.trim()?.takeIf { it.isNotBlank() }
+                    ?: parseFormParam(requestBody, "clientName")?.trim()?.takeIf { it.isNotBlank() }
+                    ?: "Another device"
+                ).take(60)
+
+            // Instant QR connect & same-LAN zero-expiry: never show "Session Expired" on same Wi-Fi.
             val tokenValid = isTokenValid(providedToken)
-            val allowSameLanAutoHeal = sameSubnet && !sessionRevoked
-            val isAuthorized = if (tokenValid) {
+            val isConnectAttempt = path == "/api/connect" && method == "POST"
+            val isAuthorized = if (tokenValid || (sameSubnet && (isConnectAttempt || !sessionRevoked))) {
+                sessionRevoked = false
                 sessionTokenIssuedAtMs = System.currentTimeMillis()
-                true
-            } else if (allowSameLanAutoHeal) {
-                if ((System.currentTimeMillis() - sessionTokenIssuedAtMs) > SESSION_TOKEN_TTL_MS) {
-                    rotateSessionToken()
-                } else {
-                    sessionTokenIssuedAtMs = System.currentTimeMillis()
-                }
                 true
             } else {
                 false
@@ -781,9 +789,59 @@ object TvAuthServer {
                 return
             }
 
+            // Enforce single-device exclusive lock on all /api/ endpoints
+            if (path.startsWith("/api/") && path != "/api/disconnect") {
+                val now = System.currentTimeMillis()
+                val blockedBy: String? = synchronized(clientLockMonitor) {
+                    val current = activeClientId
+                    val expired = current == null || (now - activeClientLastSeenMs) > CLIENT_LOCK_TTL_MS
+                    if (!expired && current != clientId) {
+                        activeClientName.ifBlank { "Another device" }
+                    } else {
+                        activeClientId = clientId
+                        activeClientName = clientName
+                        activeClientLastSeenMs = now
+                        null
+                    }
+                }
+                if (blockedBy != null) {
+                    val safeName = blockedBy.replace(""", "")
+                    sendJsonResponse(
+                        output,
+                        409,
+                        "Conflict",
+                        """{"error":"Another device ($safeName) is already connected to TV Music+. Disconnect it first.","lockedBy":"$safeName"}""",
+                    )
+                    return
+                }
+            }
+
             val sessionCookieHeader = "tv_session=$sessionToken; Path=/; SameSite=Lax; Max-Age=604800"
 
             when {
+                // 0a. API: Exclusive Connect Handshake (instant QR connect)
+                path == "/api/connect" && method == "POST" -> {
+                    val json = JSONObject().apply {
+                        put("connected", true)
+                        put("source", com.music.bitchord.data.settings.TvSettings.tvMusicSource.value.id)
+                        put("sessionToken", sessionToken)
+                        put("tvIp", localInfo?.ip ?: "")
+                    }
+                    sendJsonResponse(output, 200, "OK", json.toString())
+                }
+
+                // 0b. API: Explicit Disconnect (immediately releases exclusive single-device lock)
+                path == "/api/disconnect" && method == "POST" -> {
+                    synchronized(clientLockMonitor) {
+                        if (activeClientId == null || activeClientId == clientId) {
+                            activeClientId = null
+                            activeClientName = ""
+                            activeClientLastSeenMs = 0L
+                        }
+                    }
+                    sendJsonResponse(output, 200, "OK", """{"disconnected":true}""")
+                }
+
                 // 1. API: Get Current Status (thread-safe immutable snapshot)
                 path == "/api/status" && method == "GET" -> {
                     val status = latestStatusSnapshot
@@ -815,6 +873,7 @@ object TvAuthServer {
                                     })
                                 }
                             })
+                            put("source", com.music.bitchord.data.settings.TvSettings.tvMusicSource.value.id)
                             put("sameSubnet", sameSubnet)
                             put("tvIp", localInfo?.ip ?: "")
                             put("sessionToken", sessionToken)
@@ -954,7 +1013,9 @@ object TvAuthServer {
                     val thumb = parseFormParam(requestBody, "thumbnailUrl")
                         ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
 
-                    val song = Song(videoId = videoId, title = title, artist = artist, thumbnailUrl = thumb)
+                    val streamUrl = parseFormParam(requestBody, "streamUrl")
+                        ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                    val song = Song(videoId = videoId, title = title, artist = artist, thumbnailUrl = thumb, localUri = streamUrl)
                     val result = runBlocking(Dispatchers.IO) {
                         withTimeoutOrNull(PLAY_TIMEOUT_MS) {
                             runCatching { handler.invoke(song) }
@@ -981,7 +1042,9 @@ object TvAuthServer {
                     val thumb = parseFormParam(requestBody, "thumbnailUrl")
                         ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
 
-                    val song = Song(videoId = videoId, title = title, artist = artist, thumbnailUrl = thumb)
+                    val streamUrl = parseFormParam(requestBody, "streamUrl")
+                        ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                    val song = Song(videoId = videoId, title = title, artist = artist, thumbnailUrl = thumb, localUri = streamUrl)
                     val result = runBlocking(Dispatchers.IO) {
                         withTimeoutOrNull(PLAY_TIMEOUT_MS) {
                             runCatching { handler.invoke(song) }
@@ -1008,7 +1071,9 @@ object TvAuthServer {
                     val thumb = parseFormParam(requestBody, "thumbnailUrl")
                         ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
 
-                    val song = Song(videoId = videoId, title = title, artist = artist, thumbnailUrl = thumb)
+                    val streamUrl = parseFormParam(requestBody, "streamUrl")
+                        ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                    val song = Song(videoId = videoId, title = title, artist = artist, thumbnailUrl = thumb, localUri = streamUrl)
                     val result = runBlocking(Dispatchers.IO) {
                         withTimeoutOrNull(PLAY_TIMEOUT_MS) {
                             runCatching { handler.invoke(song) }
@@ -1039,6 +1104,14 @@ object TvAuthServer {
                         }
                     }
                     sendCommandResult(output, result)
+                }
+
+                // 5e. API: Switch TV Music Source (YouTube Music / Spotify / Apple Music)
+                path == "/api/source" && method == "POST" -> {
+                    val srcRaw = parseFormParam(requestBody, "source")?.trim().orEmpty()
+                    val parsed = com.music.bitchord.data.settings.TvMusicSource.fromId(srcRaw)
+                    com.music.bitchord.data.settings.TvSettings.setTvMusicSource(parsed)
+                    sendCommandResult(output, TvCommandResult(TvCommandStatus.OK, "Switched TV to ${parsed.label}"))
                 }
 
                 // 6. Auth Cookie Submission

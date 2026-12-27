@@ -140,6 +140,10 @@ internal class AppPlaybackActions(
         id?.let { Downloads.recordIdOf(it) ?: it }?.takeIf { it in savedCollectionsState.value }
 
     fun togglePlayPause() {
+        if (com.music.bitchord.remote.TvRemoteClient.isConnected) {
+            com.music.bitchord.remote.TvRemoteClient.sendAction("toggle")
+            return
+        }
         controller?.let { c ->
             val party = ListenTogether.state.value
             if (party.controlsLocked && !party.playback.isPlaying && !c.isPlaying) {
@@ -277,6 +281,16 @@ internal class AppPlaybackActions(
         } else {
             allIndex.coerceIn(0, (songs.size - 1).coerceAtLeast(0))
         }
+        val tappedForTv = songs.getOrNull(index)
+        if (com.music.bitchord.remote.TvRemoteClient.isConnected && tappedForTv != null) {
+            com.music.bitchord.remote.TvRemoteClient.playOnTv(tappedForTv) { ok ->
+                shell.showQueueNotice(
+                    if (ok) "Playing on TV: ${tappedForTv.title}"
+                    else "Could not send track to TV",
+                )
+            }
+            return
+        }
         shell.playRequestGeneration++
         shell.activeRadioSeed = null
         scope.launch {
@@ -331,6 +345,15 @@ internal class AppPlaybackActions(
     }
 
     fun playRadio(song: Song, source: QueueSource) {
+        if (com.music.bitchord.remote.TvRemoteClient.isConnected) {
+            com.music.bitchord.remote.TvRemoteClient.playOnTv(song) { ok ->
+                shell.showQueueNotice(
+                    if (ok) "Playing on TV: ${song.title}"
+                    else "Could not send track to TV",
+                )
+            }
+            return
+        }
         shell.playRequestGeneration++
         shell.activeRadioSeed = null
         scope.launch {
@@ -350,6 +373,15 @@ internal class AppPlaybackActions(
     }
 
     fun startRadio(song: Song) {
+        if (com.music.bitchord.remote.TvRemoteClient.isConnected) {
+            com.music.bitchord.remote.TvRemoteClient.playOnTv(song) { ok ->
+                shell.showQueueNotice(
+                    if (ok) "Playing on TV: ${song.title}"
+                    else "Could not send track to TV",
+                )
+            }
+            return
+        }
         val originalController = controller
         if (originalController != null && !refusedByHost()) {
             val request = ++shell.playRequestGeneration
@@ -461,6 +493,15 @@ internal class AppPlaybackActions(
     }
 
     fun addToQueue(song: Song) {
+        if (com.music.bitchord.remote.TvRemoteClient.isConnected) {
+            com.music.bitchord.remote.TvRemoteClient.addToQueueOnTv(song) { ok ->
+                shell.showQueueNotice(
+                    if (ok) "Added to TV queue: ${song.title}"
+                    else "Could not queue track on TV",
+                )
+            }
+            return
+        }
         scope.launch {
             if (refusedByHost()) return@launch
             val c = controller
@@ -491,6 +532,15 @@ internal class AppPlaybackActions(
     }
 
     fun playNext(song: Song) {
+        if (com.music.bitchord.remote.TvRemoteClient.isConnected) {
+            com.music.bitchord.remote.TvRemoteClient.playNextOnTv(song) { ok ->
+                shell.showQueueNotice(
+                    if (ok) "Playing next on TV: ${song.title}"
+                    else "Could not queue track on TV",
+                )
+            }
+            return
+        }
         scope.launch {
             if (refusedByHost()) return@launch
             val c = controller

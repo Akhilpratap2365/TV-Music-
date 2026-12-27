@@ -1,5 +1,5 @@
-name: Build TV Music+ APK
-run-name: TV Music+ APK · ${{ github.ref_name }} (#${{ github.run_number }})
+name: Build TV Music+ & Music+ APKs
+run-name: TV Music+ & Music+ · ${{ github.ref_name }} (#${{ github.run_number }})
 
 on:
   push:
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   build-tv-music-plus:
-    name: Verify, Test, Lint & Build TV Music+ APK
+    name: Verify, Test, Lint & Build TV Music+ & Music+ APKs
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -35,12 +35,15 @@ jobs:
         with:
           cache-read-only: false
 
-      - name: Cache TV native C++ build outputs
+      - name: Cache native C++ build outputs (TV & Mobile)
         uses: actions/cache@v4
         with:
-          path: tv/.cxx
-          key: tv-music-plus-cxx-${{ hashFiles('app/src/main/cpp/**', 'native/**', 'tv/build.gradle.kts') }}
+          path: |
+            tv/.cxx
+            app/.cxx
+          key: music-plus-cxx-${{ hashFiles('app/src/main/cpp/**', 'native/**', 'tv/build.gradle.kts', 'app/build.gradle.kts') }}
           restore-keys: |
+            music-plus-cxx-
             tv-music-plus-cxx-
 
       - name: Install Android NDK with retry
@@ -129,13 +132,19 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Assemble signed TV Music+ Release APK
+      - name: Assemble signed TV Music+ Release APKs (Universal, v7a, v8a)
         run: |
           ./gradlew :tv:assembleProdRelease -Pbitchord.tvPreview=true \
             -Pbitchord.buildNumber="${GITHUB_RUN_NUMBER}" \
             --build-cache --parallel --max-workers=4 --stacktrace
 
-      - name: Package & Verify Minified Release APKs
+      - name: Assemble signed Music+ Mobile & Tablet Release APK
+        run: |
+          ./gradlew :app:assembleProdRelease -Pbitchord.bundleWear=false \
+            -Pbitchord.buildNumber="${GITHUB_RUN_NUMBER}" \
+            --build-cache --parallel --max-workers=4 --stacktrace
+
+      - name: Package & Verify All 4 Signed Release APKs
         id: package-apk
         shell: bash
         run: |
@@ -145,6 +154,8 @@ jobs:
           arm32=(tv/build/outputs/apk/prod/release/*armeabi-v7a*.apk)
           arm64=(tv/build/outputs/apk/prod/release/*arm64-v8a*.apk)
           universal=(tv/build/outputs/apk/prod/release/*universal*.apk)
+          mobile=(app/build/outputs/apk/prod/release/*universal*.apk)
+
           if [ "${#arm32[@]}" -ge 1 ]; then
             cp "${arm32[0]}" "tv-music-plus-release/TV-Music+-armeabi-v7a.apk"
           fi
@@ -154,16 +165,25 @@ jobs:
           if [ "${#universal[@]}" -ge 1 ]; then
             cp "${universal[0]}" "tv-music-plus-release/TV-Music+-universal.apk"
           fi
+          if [ "${#mobile[@]}" -ge 1 ]; then
+            cp "${mobile[0]}" "tv-music-plus-release/Music+-mobile.apk"
+          else
+            echo "::error::Music+ universal mobile APK not found in app/build/outputs/apk/prod/release/"
+            ls -la app/build/outputs/apk/prod/release/ || true
+            exit 1
+          fi
 
           echo "=== Packaged APKs ==="
           ls -lh tv-music-plus-release/
 
-          echo "=== Verifying R8/ProGuard Minification Mapping ==="
-          if [ -f "tv/build/outputs/mapping/prodRelease/mapping.txt" ]; then
-            ls -lh tv/build/outputs/mapping/prodRelease/mapping.txt
-          else
-            echo "::warning::mapping.txt not found (minifyEnabled may be false in tv/build.gradle.kts)"
-          fi
+          echo "=== Verifying R8/ProGuard Minification Mappings ==="
+          for mapfile in tv/build/outputs/mapping/prodRelease/mapping.txt app/build/outputs/mapping/prodRelease/mapping.txt; do
+            if [ -f "$mapfile" ]; then
+              ls -lh "$mapfile"
+            else
+              echo "::warning::$mapfile not found"
+            fi
+          done
 
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)"
@@ -180,10 +200,10 @@ jobs:
             fi
           done
 
-      - name: Upload TV Music+ APK Artifact
+      - name: Upload TV Music+ & Music+ APKs Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TV Music+
+          name: TV Music+ & Music+
           path: tv-music-plus-release/*.apk
           if-no-files-found: error
           retention-days: 30

@@ -25,7 +25,11 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Upgrade
+import com.music.bitchord.data.settings.AppMusicSourceStore
+import com.music.bitchord.remote.TvRemoteClient
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -456,6 +460,46 @@ private fun AppTopBarActions(
         }
     }
     if (!inSettings) {
+        if (route == null && detail == null && shell.selectedTab != TAB_REMOTE) {
+            val activeSource by AppMusicSourceStore.activeSource.collectAsStateWithLifecycle()
+            val remoteState by TvRemoteClient.state.collectAsStateWithLifecycle()
+            androidx.compose.material3.TextButton(
+                onClick = {
+                    val next = AppMusicSourceStore.toggleSource()
+                    if (remoteState.connected) {
+                        TvRemoteClient.setTvSource(next)
+                    }
+                    shell.showQueueNotice(
+                        if (remoteState.connected) "Switched Phone & TV to ${next.label}"
+                        else "Source: ${next.label}",
+                    )
+                },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SwapHoriz,
+                    contentDescription = "Switch music source",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(16.dp),
+                )
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = activeSource.shortLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+            IconButton(
+                onClick = { shell.selectedTab = TAB_REMOTE },
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tv,
+                    contentDescription = if (remoteState.connected) "TV Connected" else "Connect TV",
+                    tint = if (remoteState.connected) Color(0xFF30D158) else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
         if (flags.showHistory) {
             IconButton(
                 onClick = {
@@ -855,6 +899,7 @@ internal fun buildBottomTabs(
         BottomTab(localMusicLabel, Icons.Rounded.LibraryMusic),
         BottomTab(libraryLabel, BitChordIcons.TabLibrary),
         BottomTab(searchLabel, BitChordIcons.TabSearch),
+        BottomTab("Remote", Icons.Rounded.Tv),
     )
 } else {
     listOf(
@@ -862,6 +907,7 @@ internal fun buildBottomTabs(
         BottomTab(libraryLabel, BitChordIcons.TabLibrary),
         BottomTab(localMusicLabel, Icons.Rounded.LibraryMusic),
         BottomTab(searchLabel, BitChordIcons.TabSearch),
+        BottomTab("Remote", Icons.Rounded.Tv),
     )
 }
 

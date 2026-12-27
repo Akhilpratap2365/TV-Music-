@@ -58,7 +58,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.music.rechord"
+        applicationId = "com.music.musicplus"
         // 26 keeps reach wide; real-time blur (RenderEffect) kicks in on API 31+,
         // Haze falls back to a translucent scrim below that.
         minSdk = 26
@@ -82,7 +82,7 @@ android {
         // Which release assets are this app's: the phone and TV APKs ship in
         // the same GitHub release, told apart by file name. See
         // AppUpdateChecker.apkAssetUrl.
-        buildConfigField("String", "UPDATE_APK_PREFIX", "\"ReChord-\"")
+        buildConfigField("String", "UPDATE_APK_PREFIX", "\"Music+-\"")
         // Set by the Preview CI to the run number so a tester can tell builds
         // apart; empty for every other build. Not part of versionName.
         buildConfigField("String", "BUILD_NUMBER", "\"${providers.gradleProperty("bitchord.buildNumber").orNull.orEmpty().filter { it.isDigit() }}\"")
@@ -128,8 +128,8 @@ android {
     productFlavors {
         create("dev") {
             dimension = "env"
-            applicationId = "com.rechord.preview"
-            resValue("string", "app_name", "ReChord Preview")
+            applicationId = "com.music.musicplus.preview"
+            resValue("string", "app_name", "Music+ Preview")
         }
         create("prod") {
             dimension = "env"
@@ -138,8 +138,8 @@ android {
     }
 
     signingConfigs {
-        // One persistent debug certificate for repeatable ARM64 Preview APK updates.
-        if (providers.gradleProperty("bitchordArm64Only").orNull == "true") {
+        // One persistent debug certificate for repeatable CI APK updates (in-place updates without uninstall).
+        if (rootProject.file("ci-debug.keystore").exists() || providers.gradleProperty("bitchordArm64Only").orNull == "true") {
             getByName("debug") {
                 storeFile = rootProject.file("ci-debug.keystore")
                 storePassword = "android"
@@ -205,7 +205,7 @@ android {
             // with the persistent Preview keystore so updates install in-place
             // with full R8 + non-debuggable release performance.
             signingConfig = signingConfigs.findByName("release")
-                ?: if (providers.gradleProperty("bitchordArm64Only").orNull == "true") {
+                ?: if (rootProject.file("ci-debug.keystore").exists() || providers.gradleProperty("bitchordArm64Only").orNull == "true") {
                     signingConfigs.getByName("debug")
                 } else {
                     null

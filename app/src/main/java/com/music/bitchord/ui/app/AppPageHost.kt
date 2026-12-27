@@ -862,6 +862,9 @@ private fun AppTabPage(
             replayYearBadge = replayYearBadge,
             exploreLabel = exploreLabel,
         )
+        TAB_REMOTE -> com.music.bitchord.ui.remote.TvRemoteTabScreen(
+            contentPadding = listPadding,
+        )
         TAB_SEARCH -> SearchTabContent(
             shell = shell,
             viewModel = viewModel,

@@ -1004,9 +1004,12 @@ fun Song.toMediaItem(): MediaItem {
     // [MediaItem.toSong], so an item waiting in the live queue can carry a URI
     // that has become stale since it was created. Checking only the lookup
     // leaves that path unguarded.
-    val offlineUri = localUri?.let { Downloads.verifiedLocalUri(videoId, it, title, artist) }
-        ?: Downloads.verifiedSavedUri(videoId, title, artist)
-    val uriString = offlineUri ?: when {
+    val directHttpUri = localUri?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+    val offlineUri = if (directHttpUri == null) {
+        localUri?.let { Downloads.verifiedLocalUri(videoId, it, title, artist) }
+            ?: Downloads.verifiedSavedUri(videoId, title, artist)
+    } else null
+    val uriString = directHttpUri ?: offlineUri ?: when {
         videoId.startsWith("content://") || videoId.startsWith("file://") -> videoId
         // Title, artist and runtime ride along in the URI because they are what
         // a cross-source match is made on, and the resolver runs on ExoPlayer's
