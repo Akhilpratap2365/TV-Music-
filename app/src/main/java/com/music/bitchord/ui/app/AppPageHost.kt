@@ -1018,6 +1018,17 @@ private fun SearchTabContent(
     val addonHistory by viewModel.addonSearchHistory.collectAsStateWithLifecycle()
     val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
     val searchScrollReset by viewModel.searchScrollReset.collectAsStateWithLifecycle()
+    val activeSource by com.music.bitchord.data.settings.AppMusicSourceStore.activeSource.collectAsStateWithLifecycle()
+    val activeSourcePillLabel = when (activeSource) {
+        com.music.bitchord.data.settings.AppMusicSource.YOUTUBE_MUSIC -> stringResource(R.string.search_source_youtube)
+        com.music.bitchord.data.settings.AppMusicSource.SPOTIFY -> "Spotify"
+        com.music.bitchord.data.settings.AppMusicSource.APPLE_MUSIC -> "Apple Music"
+    }
+    val activeSearchEmptyMessage = when (activeSource) {
+        com.music.bitchord.data.settings.AppMusicSource.YOUTUBE_MUSIC -> null
+        com.music.bitchord.data.settings.AppMusicSource.SPOTIFY -> "Search millions of songs on Spotify."
+        com.music.bitchord.data.settings.AppMusicSource.APPLE_MUSIC -> "Search millions of songs on Apple Music."
+    }
     val addonCeiling = AppSettings.ceilingFor(
         wifi = AppSettings.audioQualityWifi.collectAsStateWithLifecycle().value,
         cellular = AppSettings.audioQualityCellular.collectAsStateWithLifecycle().value,
@@ -1166,7 +1177,7 @@ private fun SearchTabContent(
             {
                 SegmentedControl(
                     options = listOf(
-                        stringResource(R.string.search_source_youtube),
+                        activeSourcePillLabel,
                         stringResource(R.string.library),
                         stringResource(R.string.search_source_addons),
                     ),
@@ -1175,6 +1186,7 @@ private fun SearchTabContent(
                 )
             }
         },
+        emptyMessage = activeSearchEmptyMessage,
         searchingLibrary = localOnly || searchSource == SearchSource.LIBRARY,
         libraryResults = libraryResults,
         searchingAddons = !localOnly && searchSource == SearchSource.ADDONS,

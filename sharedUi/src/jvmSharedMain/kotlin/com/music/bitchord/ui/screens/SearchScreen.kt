@@ -172,6 +172,7 @@ fun SearchScreen(
      * about the results, and the switcher would just push them down.
      */
     sourceSwitcher: (@Composable () -> Unit)? = null,
+    emptyMessage: String? = null,
 ) {
     val sourceResults = if (searchingAddons) addonResults else libraryResults
     val sourceKeys = remember(sourceResults) {
@@ -331,7 +332,7 @@ fun SearchScreen(
                     }
                 }
                 results == null -> if (history.isEmpty()) {
-                    item { MessageState(stringResource(Res.string.search_empty)) }
+                    item { MessageState(emptyMessage ?: stringResource(Res.string.search_empty)) }
                 } else {
                     recentSearches(
                         history = history,

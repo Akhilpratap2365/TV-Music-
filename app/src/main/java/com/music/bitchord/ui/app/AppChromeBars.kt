@@ -471,8 +471,9 @@ private fun AppTopBarActions(
     }
     if (!inSettings) {
         if (route == null && detail == null && shell.selectedTab != TAB_REMOTE) {
-            val activeSource by AppMusicSourceStore.activeSource.collectAsStateWithLifecycle()
             val remoteState by TvRemoteClient.state.collectAsStateWithLifecycle()
+            if (!localOnly && shell.selectedTab != TAB_LOCAL) {
+            val activeSource by AppMusicSourceStore.activeSource.collectAsStateWithLifecycle()
             androidx.compose.material3.TextButton(
                 onClick = {
                     val next = AppMusicSourceStore.toggleSource()
@@ -513,6 +514,7 @@ private fun AppTopBarActions(
                     tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                     modifier = Modifier.size(15.dp),
                 )
+            }
             }
             IconButton(
                 onClick = { shell.selectedTab = TAB_REMOTE },

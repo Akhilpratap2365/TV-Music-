@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -100,6 +101,12 @@ fun TvHomeScreen(
                     }
                 },
             )
+        }
+    }
+
+    LaunchedEffect(musicSource) {
+        if (musicSource == TvMusicSource.YOUTUBE_MUSIC && ytHomeState !is UiState.Success) {
+            viewModel.refresh(MainViewModel.Feed.HOME)
         }
     }
 
@@ -220,6 +227,7 @@ fun TvHomeScreen(
                     modifier = modifier,
                 )
             } else {
+                key(musicSource) {
                 TvShelfFeed(
                     shelves = state.data,
                     loadingMore = musicSource == TvMusicSource.YOUTUBE_MUSIC && loadingMore,
@@ -246,6 +254,7 @@ fun TvHomeScreen(
                     picksFirst = true,
                     modifier = modifier,
                 )
+                }
             }
         }
     }
