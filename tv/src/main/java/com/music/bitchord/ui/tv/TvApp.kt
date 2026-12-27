@@ -764,7 +764,6 @@ private fun TvMainShell(
     playerState: PlayerState,
     covered: Boolean,
     onOpenNowPlaying: () -> Unit,
-    onOpenPhoneRemote: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenAppleMusicAccount: () -> Unit,
     onOpenSpotifyAccount: () -> Unit,
@@ -1079,6 +1078,7 @@ private fun TvTopBar(
     onSelect: (TvDestination) -> Unit,
     onSwitchSource: () -> Unit,
     onOpenNowPlaying: () -> Unit,
+    onOpenPhoneRemote: () -> Unit,
     onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {

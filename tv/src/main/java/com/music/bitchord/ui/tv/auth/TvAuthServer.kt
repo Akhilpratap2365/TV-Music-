@@ -1111,7 +1111,7 @@ object TvAuthServer {
                     val srcRaw = parseFormParam(requestBody, "source")?.trim().orEmpty()
                     val parsed = com.music.bitchord.data.settings.TvMusicSource.fromId(srcRaw)
                     com.music.bitchord.data.settings.TvSettings.setTvMusicSource(parsed)
-                    sendCommandResult(output, TvCommandResult(TvCommandStatus.OK, "Switched TV to ${parsed.label}"))
+                    sendCommandResult(output, TvCommandResult(TvCommandStatus.EXECUTED, "Switched TV to ${parsed.label}"))
                 }
 
                 // 6. Auth Cookie Submission
