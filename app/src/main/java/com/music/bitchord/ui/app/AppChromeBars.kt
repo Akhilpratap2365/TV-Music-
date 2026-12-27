@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Upgrade
 import com.music.bitchord.data.settings.AppMusicSourceStore
+import com.music.bitchord.data.settings.AppMusicSource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -862,8 +863,8 @@ internal fun BoxScope.AppBottomChromeBars(
                                 animationsActive = !shell.showNowPlaying,
                                 hazeState = shell.hazeState,
                                 onPlayPause = actions::togglePlayPause,
-                                onNext = { controller?.seekToNextMediaItem() },
-                                onPrevious = { controller?.seekToPrevious() },
+                                onNext = { if (TvRemoteClient.isConnected) TvRemoteClient.sendAction("next") else controller?.seekToNextMediaItem() },
+                                onPrevious = { if (TvRemoteClient.isConnected) TvRemoteClient.sendAction("prev") else controller?.seekToPrevious() },
                                 onExpand = onExpand,
                                 controlsLocked = controlsLocked,
                                 onBlockedControl = actions::showHostOnlyNotice,
@@ -886,8 +887,8 @@ internal fun BoxScope.AppBottomChromeBars(
                             animationsActive = !shell.showNowPlaying,
                             hazeState = shell.hazeState,
                             onPlayPause = actions::togglePlayPause,
-                            onNext = { controller?.seekToNextMediaItem() },
-                            onPrevious = { controller?.seekToPrevious() },
+                            onNext = { if (TvRemoteClient.isConnected) TvRemoteClient.sendAction("next") else controller?.seekToNextMediaItem() },
+                            onPrevious = { if (TvRemoteClient.isConnected) TvRemoteClient.sendAction("prev") else controller?.seekToPrevious() },
                             onExpand = onExpand,
                             controlsLocked = controlsLocked,
                             onBlockedControl = actions::showHostOnlyNotice,

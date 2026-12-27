@@ -61,6 +61,7 @@ import com.music.bitchord.playback.PlayerDeepLink
 import com.music.bitchord.playback.autoplayEnabledFor
 import com.music.bitchord.playback.rememberMediaController
 import com.music.bitchord.playback.rememberPlayerReads
+import com.music.bitchord.playback.rememberTvSyncedPlayerReads
 import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.app.AppBottomChromeBars
 import com.music.bitchord.ui.app.AppBrowseActionsHost
@@ -306,7 +307,7 @@ private fun BitChordApp(
     val webdavUrl by AppSettings.webdavUrl.collectAsStateWithLifecycle()
 
     val controller = rememberMediaController()
-    val player = rememberPlayerReads(controller)
+    val player = rememberTvSyncedPlayerReads(controller)
     val partyState by ListenTogether.state.collectAsStateWithLifecycle()
     val autoplay by AppSettings.autoplay.collectAsStateWithLifecycle()
     val awaitingPartyStart by ListenTogether.awaitingStart.collectAsStateWithLifecycle()

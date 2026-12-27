@@ -85,6 +85,7 @@ import com.music.bitchord.data.settings.KeepScreenOnMode
 import com.music.bitchord.data.settings.NowPlayingLayout
 import com.music.bitchord.playback.MusicOnlyPlayback
 import com.music.bitchord.playback.PlayerReads
+import com.music.bitchord.remote.TvRemoteClient
 import com.music.bitchord.playback.QueueScreenUndo
 import com.music.bitchord.playback.QueueShuffle
 import com.music.bitchord.playback.VersionDisplayAction
@@ -426,6 +427,7 @@ internal fun AppNowPlayingContent(
     val scope = rememberCoroutineScope()
     val partyState by ListenTogether.state.collectAsStateWithLifecycle()
     val shuffleEnabled by QueueShuffle.enabled.collectAsStateWithLifecycle()
+    val tvRemoteState by TvRemoteClient.state.collectAsStateWithLifecycle()
     val companionVideoId by MusicVideoEngine.companionVideoId.collectAsStateWithLifecycle()
     val autoplayMode by AppSettings.autoplayMode.collectAsStateWithLifecycle()
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
@@ -456,7 +458,7 @@ internal fun AppNowPlayingContent(
     ) {
         NowPlayingScreen(
         song = displayedSong.withLocalAlbumIdIfNeeded(),
-        wantsPlayback = controller?.playWhenReady ?: player.isPlaying,
+        wantsPlayback = if (tvRemoteState.connected) tvRemoteState.isPlaying else (controller?.playWhenReady ?: player.isPlaying),
         companionVideoId = activeCompanionId,
         layout = effectiveNowPlayingLayout(
             savedLayout = nowPlayingLayout,
@@ -483,24 +485,35 @@ internal fun AppNowPlayingContent(
         audioVersionSwitching = shell.switchingAudioVersion,
         qualityUpgraded = player.isQualityUpgraded,
         onPlayPause = actions::togglePlayPause,
-        onNext = { controller?.seekToNextMediaItem() },
-        onPrevious = { controller?.seekToPrevious() },
-        onSwipePrevious = { controller?.seekToPreviousMediaItem() },
+        onNext = { if (tvRemoteState.connected) TvRemoteClient.sendAction("next") else controller?.seekToNextMediaItem() },
+        onPrevious = { if (tvRemoteState.connected) TvRemoteClient.sendAction("prev") else controller?.seekToPrevious() },
+        onSwipePrevious = { if (tvRemoteState.connected) TvRemoteClient.sendAction("prev") else controller?.seekToPreviousMediaItem() },
         previousRestarts = {
-            controller?.let {
-                it.currentPosition > it.maxSeekToPreviousPosition || !it.hasPreviousMediaItem()
-            } ?: true
+            if (tvRemoteState.connected) {
+                tvRemoteState.positionMs > 3_000L
+            } else {
+                controller?.let {
+                    it.currentPosition > it.maxSeekToPreviousPosition || !it.hasPreviousMediaItem()
+                } ?: true
+            }
         },
-        currentPlaybackSong = { controller?.currentMediaItem?.toSong() },
+        currentPlaybackSong = { if (tvRemoteState.connected) player.song else controller?.currentMediaItem?.toSong() },
         onBlockedControl = actions::showHostOnlyNotice,
-        onSeekFraction = { fraction -> seekControllerFraction(controller, fraction) },
-        onSeek = { target -> seekControllerMs(controller, target) },
+        onSeekFraction = { fraction ->
+            if (tvRemoteState.connected) {
+                val dur = tvRemoteState.durationMs
+                if (dur > 0L) TvRemoteClient.sendAction("seek", (fraction.coerceIn(0f, 1f) * dur).toLong())
+            } else {
+                seekControllerFraction(controller, fraction)
+            }
+        },
+        onSeek = { target -> if (tvRemoteState.connected) TvRemoteClient.sendAction("seek", target.coerceAtLeast(0L)) else seekControllerMs(controller, target) },
         queue = player.queue,
         queueIndex = player.queueIndex,
         hasPrevious = player.hasPrevious,
         hasNext = player.hasNext,
         repeatMode = player.repeatMode,
-        shuffleEnabled = shuffleEnabled,
+        shuffleEnabled = if (tvRemoteState.connected) tvRemoteState.shuffleEnabled else shuffleEnabled,
         autoplayEnabled = autoplayEnabled,
         autoplayMode = autoplayMode,
         onAutoplayModeChange = { mode ->
@@ -513,14 +526,24 @@ internal fun AppNowPlayingContent(
         likeStatus = actions.likeStatusOf(displayedSong),
         canLike = displayedSong.resolveMutationTarget(signedIn = signedIn, localOnlyMode = localOnly) != TrackMutationTarget.NONE,
         onToggleLike = { actions.toggleLikeOf(displayedSong) },
-        onToggleShuffle = { controller?.toggleShuffle() },
-        onCycleRepeat = { cycleControllerRepeat(controller) },
+        onToggleShuffle = { if (tvRemoteState.connected) TvRemoteClient.sendAction("shuffle") else controller?.toggleShuffle() },
+        onCycleRepeat = { if (tvRemoteState.connected) TvRemoteClient.sendAction("repeat") else cycleControllerRepeat(controller) },
         onToggleAutoplay = { controller?.toggleAutoplay() },
-        onJumpTo = { index -> jumpControllerToQueueIndex(controller, player, index, scope) },
+        onJumpTo = { index ->
+            if (tvRemoteState.connected) {
+                tvRemoteState.upNext.getOrNull(index - 1)?.index?.let { TvRemoteClient.jumpQueueItem(it) }
+            } else {
+                jumpControllerToQueueIndex(controller, player, index, scope)
+            }
+        },
         onRemoveFromQueue = { index ->
-            val queueSong = player.queue.getOrNull(index)
-            if (controller != null && queueSong != null) {
-                scope.launch { controller.removeQueueItemWithUndo(index, queueSong) }
+            if (tvRemoteState.connected) {
+                tvRemoteState.upNext.getOrNull(index - 1)?.index?.let { TvRemoteClient.removeQueueItem(it) }
+            } else {
+                val queueSong = player.queue.getOrNull(index)
+                if (controller != null && queueSong != null) {
+                    scope.launch { controller.removeQueueItemWithUndo(index, queueSong) }
+                }
             }
         },
         onQueueSwipeToQueue = { index, queueSong -> controller?.moveQueueEntryToUser(index, queueSong) ?: false },
@@ -544,7 +567,15 @@ internal fun AppNowPlayingContent(
             )
         },
         onMoveInQueue = { from, to ->
-            controller?.let { c -> scope.launch { c.moveQueueItemSynchronized(from, to) } }
+            if (tvRemoteState.connected) {
+                val fromItem = tvRemoteState.upNext.getOrNull(from - 1)
+                val toItem = tvRemoteState.upNext.getOrNull(to - 1)
+                if (fromItem != null && toItem != null) {
+                    TvRemoteClient.moveQueueItem(fromItem.index, toItem.index)
+                }
+            } else {
+                controller?.let { c -> scope.launch { c.moveQueueItemSynchronized(from, to) } }
+            }
         },
         onQueueDragActiveChange = { active -> controller?.setQueueDragActive(active) },
         onQueueSongMenu = { timelineIndex, queueSong ->

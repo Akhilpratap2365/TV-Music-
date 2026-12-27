@@ -283,11 +283,24 @@ internal class AppPlaybackActions(
         }
         val tappedForTv = songs.getOrNull(index)
         if (com.music.bitchord.remote.TvRemoteClient.isConnected && tappedForTv != null) {
-            com.music.bitchord.remote.TvRemoteClient.playOnTv(tappedForTv) { ok ->
-                shell.showQueueNotice(
-                    if (ok) "Playing on TV: ${tappedForTv.title}"
-                    else "Could not send track to TV",
-                )
+            scope.launch {
+                val resolvedForTv = when {
+                    com.music.bitchord.data.spotify.SpotifyAppRepository.isSpotifySong(tappedForTv) -> {
+                        com.music.bitchord.data.spotify.SpotifyAppRepository.recordPlayed(tappedForTv)
+                        com.music.bitchord.data.spotify.SpotifyAppRepository.resolveSingleSong(tappedForTv) ?: tappedForTv
+                    }
+                    com.music.bitchord.data.apple.AppleMusicAppRepository.isAppleSong(tappedForTv) -> {
+                        com.music.bitchord.data.apple.AppleMusicAppRepository.recordPlayed(tappedForTv)
+                        com.music.bitchord.data.apple.AppleMusicAppRepository.resolveSingleSong(tappedForTv) ?: tappedForTv
+                    }
+                    else -> tappedForTv
+                }
+                com.music.bitchord.remote.TvRemoteClient.playOnTv(resolvedForTv) { ok ->
+                    shell.showQueueNotice(
+                        if (ok) "Playing on TV: ${resolvedForTv.title}"
+                        else "Could not send track to TV",
+                    )
+                }
             }
             return
         }

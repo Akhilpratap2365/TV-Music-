@@ -9,6 +9,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import com.music.bitchord.remote.TvRemoteClient
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableLongStateOf
@@ -405,6 +407,85 @@ class PlayerReads internal constructor(private val snapshot: State<PlayerState>)
 /** Compatibility snapshot for clients such as Android TV. */
 @Composable
 fun rememberPlayerState(controller: MediaController?): PlayerState = rememberPlayerReads(controller).value
+
+/**
+ * Phone-app playback reads that seamlessly mirror TV Music+ whenever paired:
+ * tapping any song plays it on TV, pauses phone audio, and mirrors live TV track,
+ * artwork, smooth playhead, repeat/shuffle state, and upcoming queue right into
+ * the phone's normal MiniPlayer and full Now Playing screen.
+ */
+@Composable
+fun rememberTvSyncedPlayerReads(controller: MediaController?): PlayerReads {
+    val localReads = rememberPlayerReads(controller)
+    val tvState by TvRemoteClient.state.collectAsStateWithLifecycle()
+    val tvPosition = remember { PlaybackPosition() }
+    val tvSnapshot = remember { mutableStateOf(PlayerState(position = tvPosition)) }
+    val tvReads = remember(tvSnapshot) { PlayerReads(tvSnapshot) }
+
+    // Pause local phone audio as soon as TV pairing is active so both never play at once.
+    LaunchedEffect(tvState.connected, controller) {
+        if (tvState.connected && controller?.isPlaying == true) {
+            controller.pause()
+        }
+    }
+
+    LaunchedEffect(tvState) {
+        if (!tvState.connected) return@LaunchedEffect
+        val currentSong = tvState.title.takeIf { it.isNotBlank() }?.let { title ->
+            Song(
+                videoId = "tv_now_${title.hashCode()}_${tvState.artist.hashCode()}",
+                title = title,
+                artist = tvState.artist,
+                thumbnailUrl = tvState.artworkUrl,
+            )
+        }
+        val mirroredQueue = buildList {
+            if (currentSong != null) add(currentSong)
+            tvState.upNext.forEach { q ->
+                add(
+                    Song(
+                        videoId = q.videoId,
+                        title = q.title,
+                        artist = q.artist,
+                        thumbnailUrl = q.thumbnailUrl,
+                    ),
+                )
+            }
+        }
+        val pos = tvState.positionMs.coerceAtLeast(0L)
+        val dur = tvState.durationMs.coerceAtLeast(0L)
+        tvPosition.report(pos, isPlaying = tvState.isPlaying)
+        tvSnapshot.value = tvSnapshot.value.copy(
+            song = currentSong,
+            isPlaying = tvState.isPlaying,
+            durationMs = dur,
+            error = null,
+            isLoading = false,
+            repeatMode = tvState.repeatMode,
+            queue = mirroredQueue,
+            queueIndex = 0,
+            hasPrevious = currentSong != null,
+            hasNext = tvState.upNext.isNotEmpty() || tvState.repeatMode != Player.REPEAT_MODE_OFF,
+            isQualityUpgraded = false,
+        )
+    }
+
+    // Smooth 250ms playhead interpolation between 1.5s TV status polls.
+    LaunchedEffect(tvState.connected, tvState.isPlaying, tvState.positionMs, tvState.durationMs) {
+        if (!tvState.connected || !tvState.isPlaying) return@LaunchedEffect
+        val anchorMs = tvState.positionMs.coerceAtLeast(0L)
+        val durMs = tvState.durationMs.coerceAtLeast(0L)
+        val startedAt = System.currentTimeMillis()
+        while (true) {
+            delay(250L)
+            val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+            val est = if (durMs > 0L) (anchorMs + elapsed).coerceAtMost(durMs) else anchorMs + elapsed
+            tvPosition.report(est, isPlaying = true)
+        }
+    }
+
+    return if (tvState.connected) tvReads else localReads
+}
 
 /** A queue-screen swipe moves this occurrence rather than adding a second copy. */
 suspend fun MediaController.moveQueueEntryToUser(index: Int, song: Song): Boolean =
