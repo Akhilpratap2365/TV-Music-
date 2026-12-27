@@ -169,7 +169,7 @@
     <string name="subscriptions">Abos</string>
     <string name="your_replay">Dein Replay</string>
     <string name="your_listening_experience">Dein Hörerlebnis</string>
-    <string name="default_replay_holder">ReChord-Hörer</string>
+    <string name="default_replay_holder">Music+-Hörer</string>
     <string name="member_since">Mitglied seit</string>
     <string name="import_spotify">Aus Spotify importieren</string>
     <string name="import_spotify_subtitle">Über einen Playlist-Link</string>
@@ -194,7 +194,7 @@
     <string name="video_mode">Videomodus</string>
     <string name="video_searching">Musikvideo wird gesucht…</string>
     <string name="video_missing">Kein Musikvideo verfügbar</string>
-    <string name="lyrics_style_default">ReChord-Standard</string>
+    <string name="lyrics_style_default">Music+-Standard</string>
     <string name="lyrics_style_motion">Anheben und Leuchten</string>
     <string name="lyrics_style_wave">Schimmernder Verlauf</string>
     <string name="lyrics_style_lift">Wörter anheben</string>

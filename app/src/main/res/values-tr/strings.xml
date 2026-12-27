@@ -126,10 +126,10 @@
     <string name="dolby_atmos_open_failed">Dolby Atmos ayarları açılamadı</string>
     <string name="update_available">Güncelleme mevcut: v%1$s</string>
     <string name="software_update">Yazılım Güncellemesi</string>
-    <string name="update_available_body">ReChord %1$s indirilmeye hazır.</string>
-    <string name="update_downloading_body">ReChord %1$s indiriliyor…</string>
-    <string name="update_ready_body">ReChord %1$s yüklenmeye hazır.</string>
-    <string name="update_failed_body">ReChord %1$s indirilemedi.</string>
+    <string name="update_available_body">Music+ %1$s indirilmeye hazır.</string>
+    <string name="update_downloading_body">Music+ %1$s indiriliyor…</string>
+    <string name="update_ready_body">Music+ %1$s yüklenmeye hazır.</string>
+    <string name="update_failed_body">Music+ %1$s indirilemedi.</string>
     <string name="download_now">Şimdi İndir</string>
     <string name="install_now">Şimdi Yükle</string>
     <string name="later">Daha sonra</string>
@@ -161,7 +161,7 @@
     <string name="widget_previous">Önceki</string>
     <string name="widget_artwork">Albüm kapağı</string>
     <string name="widget_nothing_played">Henüz bir şey çalınmadı</string>
-    <string name="widget_open_bitchord">ReChord\'u Aç</string>
+    <string name="widget_open_bitchord">Music+\'u Aç</string>
     <string name="widget_preview_title">Şarkı adı</string>
     <string name="widget_preview_artist">Sanatçı</string>
     <string name="widget_pill_label">Şu an çalıyor 4×1</string>
@@ -187,7 +187,7 @@
     <string name="reset_listening_stats">Dinleme istatistiklerini sıfırla</string>
     <string name="reset_listening_stats_subtitle">Bu cihazda saklanan tüm Replay istatistiklerini temizler</string>
     <string name="reset_listening_stats_title">Dinleme istatistikleri sıfırlansın mı?</string>
-    <string name="reset_listening_stats_warning">Bu işlem, bu cihazda saklanan tüm ReChord Replay dinleme istatistiklerini kalıcı olarak siler. Şarkılarınız, çalma listeleriniz ve ayarlarınız etkilenmez.</string>
+    <string name="reset_listening_stats_warning">Bu işlem, bu cihazda saklanan tüm Music+ Replay dinleme istatistiklerini kalıcı olarak siler. Şarkılarınız, çalma listeleriniz ve ayarlarınız etkilenmez.</string>
     <string name="reset_listening_stats_include_local">Yerel müzik oynatma geçmişini de sıfırla</string>
     <string name="reset_listening_stats_confirm">Sıfırla</string>
     <string name="reset_listening_stats_done">Dinleme istatistikleri sıfırlandı</string>
@@ -199,7 +199,7 @@
     <string name="cancel_all">Tümünü iptal et</string>
     <string name="language">Dil</string>
     <string name="app_language">Uygulama dili</string>
-    <string name="app_language_description">ReChord tarafından kullanılan dili seçin.</string>
+    <string name="app_language_description">Music+ tarafından kullanılan dili seçin.</string>
     <string name="english">İngilizce</string>
     <string name="spanish">İspanyolca</string>
     <string name="french">Fransızca</string>
@@ -307,10 +307,10 @@
     <string name="beta">Beta</string>
     <string name="refresh_rate">Yenileme hızı</string>
     <string name="high_performance_before_enabling">Etkinleştirmeden önce</string>
-    <string name="high_performance_battery_warning">Önce ReChord\'un pil kullanımını Sınırsız olarak ayarlayın. Daha yüksek yenileme hızları daha fazla pil, CPU ve GPU kullanır ve cihazınızı ısıtabilir.</string>
+    <string name="high_performance_battery_warning">Önce Music+\'un pil kullanımını Sınırsız olarak ayarlayın. Daha yüksek yenileme hızları daha fazla pil, CPU ve GPU kullanır ve cihazınızı ısıtabilir.</string>
     <string name="open_battery_settings">Pil ayarlarını aç</string>
     <string name="enable_high_performance_title">Yüksek performans modu etkinleştirilsin mi?</string>
-    <string name="enable_high_performance_confirmation">Yalnızca ReChord\'un pil kullanımı Sınırsız olarak ayarlıysa etkinleştirin. Cihaz ısındığında veya pil azaldığında Android yine de yenileme hızını sınırlayabilir.</string>
+    <string name="enable_high_performance_confirmation">Yalnızca Music+\'un pil kullanımı Sınırsız olarak ayarlıysa etkinleştirin. Cihaz ısındığında veya pil azaldığında Android yine de yenileme hızını sınırlayabilir.</string>
     <string name="enable">Etkinleştir</string>
     <string name="not_yet">Henüz değil</string>
     <string name="activity">Etkinlik</string>
@@ -347,7 +347,7 @@
     <string name="discord_show_audio_quality_subtitle">Durum kartında Hi-Res, kayıpsız ve Dolby bilgileri</string>
     <string name="discord_show_output_device">Çıkış cihazını göster</string>
     <string name="discord_show_output_device_subtitle">Kartta bağlı USB DAC veya Bluetooth cihazı</string>
-    <string name="discord_sign_in_footer">Giriş yapmak Discord\'un giriş sayfasını açar. ReChord\'a hiçbir şey yazılmaz.</string>
+    <string name="discord_sign_in_footer">Giriş yapmak Discord\'un giriş sayfasını açar. Music+\'a hiçbir şey yazılmaz.</string>
     <string name="discord_token">Discord belirteci</string>
     <string name="discord_token_description">Discord hesap belirtecinizi yapıştırın. Bu cihazda şifreli kalır ve yalnızca Discord\'a gönderilir.</string>
     <string name="discord_token_rejected">Discord bu belirteci reddetti.</string>
@@ -390,7 +390,7 @@
     <string name="starting">Başlatılıyor</string>
     <string name="start_radio">Radyoyu başlat</string>
     <string name="radio_started">%1$s radyosu başlatıldı</string>
-    <string name="saved_to_bitchord_folder">Müzik/ReChord klasörüne kaydedildi</string>
+    <string name="saved_to_bitchord_folder">Müzik/Music+ klasörüne kaydedildi</string>
     <string name="nothing_downloading">İndirilen bir şey yok</string>
     <string name="nothing_to_explore">Şu anda keşfedilecek bir şey yok</string>
     <string name="no_youtube_music_results">YouTube Music\'ten sonuç yok</string>
@@ -512,7 +512,7 @@
     <string name="sleep_timer_custom">Özel</string>
     <string name="start_sleep_timer">Zamanlayıcıyı başlat</string>
     <string name="sources_no_lossless">Etkin hiçbir kaynak kayıpsız ses sağlayamıyor. Yeniden kodlama yapmadan mevcut kayıpsız dosyaları çalmak için özel bir modül ekleyin.</string>
-    <string name="sources_order_footer">Bir kaynakta parça yoksa veya ulaşılamıyorsa ReChord bir sonrakini dener. YouTube üzerindeki kaynaklar daha iyi bir sürüm döndürdüklerinde onun kaydının yerini alabilir.</string>
+    <string name="sources_order_footer">Bir kaynakta parça yoksa veya ulaşılamıyorsa Music+ bir sonrakini dener. YouTube üzerindeki kaynaklar daha iyi bir sürüm döndürdüklerinde onun kaydının yerini alabilir.</string>
     <string name="sources_order_header">Kaynaklar, bu sırayla denenir</string>
     <string name="sources_quality_capped">Bu bağlantı Yüksek kalitenin altına ayarlandığından, akışlar bu sınıra uyacak şekilde yeniden kodlanır. İndirmeler etkilenmez.</string>
     <string name="jiosaavn_mismatch_warning">Bir şarkının yanlış sürümünü eşleştirebilir. Riski sana ait olmak üzere etkinleştir.</string>
@@ -558,7 +558,7 @@
     <string name="biggest_day_note">En yoğun günün %2$s dinlemeyle %1$s oldu.</string>
     <string name="close_replay">Replay\'i Kapat</string>
     <string name="couldnt_draw_picture">Resim oluşturulamadı</string>
-    <string name="default_replay_holder">ReChord dinleyicisi</string>
+    <string name="default_replay_holder">Music+ dinleyicisi</string>
     <string name="different_albums">Farklı albümler</string>
     <string name="genres_pending">Dinleme geçmişin büyüdükçe türler görünecek</string>
     <string name="hour_am">%1$d, sabah</string>
@@ -588,7 +588,7 @@
     <string name="replay_artist_end"> tekrar tekrar dinlendi.</string>
     <string name="replay_artist_focus">Bir sanatçı</string>
     <string name="replay_artist_start">Ay boyunca, </string>
-    <string name="replay_empty_description">Biraz daha dinle, ReChord geçmişini bir Replay\'e dönüştürsün.</string>
+    <string name="replay_empty_description">Biraz daha dinle, Music+ geçmişini bir Replay\'e dönüştürsün.</string>
     <string name="replay_genre_end"> tarzını şekillendirdi.</string>
     <string name="replay_genre_focus">Türlerin</string>
     <string name="replay_genre_start">Birlikte, </string>
@@ -653,7 +653,7 @@
     <string name="webdav_subtitle">Sunucundaki müzikler</string>
     <string name="webdav_not_configured">Kaynaklar bölümünden bir sunucu bağla</string>
     <string name="webdav_empty">WebDAV sunucusunda ses dosyası bulunamadı. Ayarlar\'daki URL\'yi kontrol et.</string>
-    <string name="webdav_description">ReChord\'u bir WebDAV müzik klasörüne yönlendir — Nextcloud müzik dizinin ya da WebDAV destekleyen herhangi bir sunucu.</string>
+    <string name="webdav_description">Music+\'u bir WebDAV müzik klasörüne yönlendir — Nextcloud müzik dizinin ya da WebDAV destekleyen herhangi bir sunucu.</string>
     <string name="webdav_server_url">Sunucu URL\'si</string>
     <string name="webdav_server_url_hint">https://cloud.example.com/remote.php/dav/files/user/Music</string>
     <string name="webdav_disconnect">Bağlantıyı kes</string>
@@ -670,7 +670,7 @@
     <string name="smb_subtitle">Paylaşılan klasördeki müzikler</string>
     <string name="smb_not_configured">Kaynaklar bölümünden bir paylaşım bağla</string>
     <string name="smb_empty">SMB paylaşımında ses dosyası bulunamadı. Kaynaklar\'daki sunucuyu kontrol et.</string>
-    <string name="smb_description">ReChord\'u paylaşılan bir müzik klasörüne yönlendir — SMB kullanan bir NAS ya da Windows paylaşımı.</string>
+    <string name="smb_description">Music+\'u paylaşılan bir müzik klasörüne yönlendir — SMB kullanan bir NAS ya da Windows paylaşımı.</string>
     <string name="smb_server_hint">nas.local veya 192.168.1.10:4445</string>
     <string name="smb_share_hint">Paylaşım adı, ör. Music</string>
     <string name="smb_folder_hint">Klasör (isteğe bağlı)</string>
@@ -720,11 +720,11 @@
     </plurals>
     <string name="no_local_albums">Burada henüz bir albüme veya çalma listesine ait bir şey yok. Tam bir albüm veya çalma listesi indir, burada görünecek.</string>
     <string name="no_local_albums_device">Henüz albüm yok. Şarkılar etiketlerine göre albümlere ayrılır; albüm etiketi olmayan dosyalar Şarkılar\'da kalır.</string>
-    <string name="no_tracks_device">Müzik bulunamadı. Menüdeki Klasörleri yönet ile nerede arama yapılacağını seçin ve ReChord\'un müziğinizi okuyabildiğini kontrol edin.</string>
+    <string name="no_tracks_device">Müzik bulunamadı. Menüdeki Klasörleri yönet ile nerede arama yapılacağını seçin ve Music+\'un müziğinizi okuyabildiğini kontrol edin.</string>
     <string name="local_invert_selection">Seçimi ters çevir</string>
     <string name="local_recently_added_note">Son eklenen %1$d şarkı</string>
     <string name="play_your_replay">Replay\'ini çal</string>
-    <string name="counted_on_device_with_bitchord">Bu cihazda ReChord ile sayıldı</string>
+    <string name="counted_on_device_with_bitchord">Bu cihazda Music+ ile sayıldı</string>
     <string name="this_month">Bu ay</string>
     <string name="this_year">Bu yıl</string>
     <string name="all_time">Tüm zamanlar</string>
@@ -792,7 +792,7 @@
     <string name="listen_together_code">Parti kodu</string>
     <string name="listen_together_code_footer">Yüksek sesle oku ya da gönder. O ve I harfleri kullanılmaz, yani bir “o” her zaman sıfırdır.</string>
     <string name="copy_code">Kodu kopyala</string>
-    <string name="listen_together_share_text">ReChord’da benimle dinle — parti kodu %1$s</string>
+    <string name="listen_together_share_text">Music+’da benimle dinle — parti kodu %1$s</string>
     <string name="listen_together_now_playing">Şu an çalıyor</string>
     <string name="listen_together_nothing_playing">Henüz bir şey çalmıyor</string>
     <string name="listen_together_listening">Dinliyor · %1$d / %2$d</string>
@@ -829,7 +829,7 @@
     <string name="listen_together_custom_server_dialog_message">Bu parti harici bir sunucuda barındırılıyor:\n\n%1$s\n\nParti sunucunu değiştirip %2$s partisine katılmak istiyor musun?</string>
     <string name="listen_together_custom_server_switch_and_join">Değiştir ve katıl</string>
     <string name="listen_together_official_server_dialog_title">Resmi sunucuya geçilsin mi?</string>
-    <string name="listen_together_official_server_dialog_message">Bu parti resmi ReChord sunucusunda barındırılıyor.\n\nResmi sunucuya geri dönüp %1$s partisine katılmak istiyor musun?</string>
+    <string name="listen_together_official_server_dialog_message">Bu parti resmi Music+ sunucusunda barındırılıyor.\n\nResmi sunucuya geri dönüp %1$s partisine katılmak istiyor musun?</string>
     <string name="listen_together_switch_failed_stayed_in_party">Partiye katılınamadı: %1$s. %2$s partisinde kalmaya devam ediyorsun.</string>
     <string name="listen_together_switch_failed">Partiye katılınamadı: %1$s.</string>
     <string name="listen_together_ping">%1$d ms</string>
@@ -855,9 +855,9 @@
 
     <string name="add_addon">Eklenti ekle</string>
 
-    <string name="add_addon_detail">ReChord\'u barındırdığınız veya bağlantısını aldığınız bir eklenti sunucusuna yönlendirin</string>
+    <string name="add_addon_detail">Music+\'u barındırdığınız veya bağlantısını aldığınız bir eklenti sunucusuna yönlendirin</string>
 
-    <string name="addon_url_description">Eklentinin URL\'sini yapıştırın — kök dizin veya manifest.json. ReChord arama ve oynatma yeteneklerini okur.</string>
+    <string name="addon_url_description">Eklentinin URL\'sini yapıştırın — kök dizin veya manifest.json. Music+ arama ve oynatma yeteneklerini okur.</string>
 
 
     <string name="blur_unfocused_lyrics">Odaklanmamış şarkı sözlerini bulanıklaştır</string>
@@ -1000,7 +1000,7 @@
 
     <string name="sort_library">Sırala</string>
 
-    <string name="source_unrecognised">ReChord bu bağlantıyı tanıyamadı</string>
+    <string name="source_unrecognised">Music+ bu bağlantıyı tanıyamadı</string>
 
     <string name="source_skipped_by_quality">%1$s üzerinde kullanılmıyor · kalite %2$s olarak ayarlandı</string>
 
@@ -1033,7 +1033,7 @@
 
     <string name="auto_login_title">Telefonunuzda YouTube\'a giriş yapın</string>
 
-    <string name="auto_login_subtitle">Giriş yapmak için telefonunuzda ReChord\'u açın</string>
+    <string name="auto_login_subtitle">Giriş yapmak için telefonunuzda Music+\'u açın</string>
 
     <string name="auto_empty_recents_title">Son çalınan şarkı yok</string>
 
@@ -1077,7 +1077,7 @@
     <string name="smart_version_alignment">Akıllı ses hizalama</string>
     <string name="smart_version_alignment_subtitle">Tam karşılık gelen çalma anını bulmak için ses dalga biçimlerini analiz eder</string>
 
-    <string name="equalizer_footer">ReChord içindeki sesi, sisteme ulaşmadan önce şekillendirir.</string>
+    <string name="equalizer_footer">Music+ içindeki sesi, sisteme ulaşmadan önce şekillendirir.</string>
 
     <string name="equalizer_dynamic">Dinamik</string>
 
@@ -1131,7 +1131,7 @@
 
     <string name="system_equalizer_subtitle">Cihazınızın kendi paneli</string>
 
-    <string name="system_equalizer_footer">ReChord\'unkinden sonra, tüm ses oturumunda çalışır. İkisini birden kullanmak ikisini de uygular.</string>
+    <string name="system_equalizer_footer">Music+\'unkinden sonra, tüm ses oturumunda çalışır. İkisini birden kullanmak ikisini de uygular.</string>
 
     <string name="eq_preset_flat">Düz</string>
 
@@ -1349,7 +1349,7 @@
     <string name="replay_period_monthly">Aylık</string>
     <string name="replay_period_yearly">Yıllık</string>
     <string name="replay_period_lifetime">Tüm zamanlar</string>
-    <string name="onboarding_title">Milyonlarca şarkı, ReChord’da akışta</string>
+    <string name="onboarding_title">Milyonlarca şarkı, Music+’da akışta</string>
     <string name="onboarding_name_prompt">Size nasıl hitap edelim?</string>
     <string name="onboarding_name_hint">Adınız</string>
     <string name="onboarding_name_footer">Birlikte Dinle’yi kullandığınızda arkadaşlarınız bunu görür. Daha sonra Ayarlar’dan değiştirebilirsiniz.</string>
@@ -1359,7 +1359,7 @@
     <string name="onboarding_sign_in_google">Google ile giriş yap</string>
     <string name="onboarding_skip_sign_in">Girişi atla</string>
     <string name="onboarding_back">Geri</string>
-    <string name="wear_os_section">Wear OS için ReChord</string>
+    <string name="wear_os_section">Wear OS için Music+</string>
     <string name="wear_os_page_title">Wear OS</string>
     <string name="wear_os_your_watches">Saatleriniz</string>
     <string name="wear_os_value_none">Saat yok</string>
@@ -1369,7 +1369,7 @@
     <string name="wear_os_no_watch">Bağlı saat yok</string>
     <string name="wear_os_no_watch_subtitle">Önce bir Wear OS saati, eşlik eden uygulamasından bu telefonla eşleştirin.</string>
     <string name="wear_os_checking">Denetleniyor…</string>
-    <string name="wear_os_not_installed">ReChord bu saatte yüklü değil</string>
+    <string name="wear_os_not_installed">Music+ bu saatte yüklü değil</string>
     <string name="wear_os_up_to_date">Güncel · %1$s</string>
     <string name="wear_os_update_available">Güncelleme var</string>
     <string name="wear_os_unknown">Yüklü · sürüm denetlenemedi</string>
@@ -1386,7 +1386,7 @@
     <string name="wear_os_searching">Saatiniz Wi-Fi üzerinde aranıyor…</string>
     <string name="wear_os_found">Saatiniz bulundu</string>
     <string name="wear_os_pairing">Eşleniyor…</string>
-    <string name="wear_os_installing">ReChord saatinize yükleniyor…</string>
+    <string name="wear_os_installing">Music+ saatinize yükleniyor…</string>
     <string name="wear_os_installed">Yüklendi. Kablosuz hata ayıklamayı tekrar kapatabilirsiniz.</string>
     <string name="wear_os_failed">Olmadı (%1$s). Kodu denetleyip tekrar deneyin.</string>
     <string name="wear_os_unsupported">Bir saate yüklemek için bu telefonda Android 11 veya üzeri gerekir.</string>
@@ -1425,8 +1425,8 @@
     <string name="font_footer">Eski, uygulamanın Apple Music\'e uyarlanmadan önce kullandığı daha kalın ve sıkı yazı tipini geri getirir.</string>
     <string name="bit_perfect_output">Bit-Perfect çıkış</string>
     <string name="bit_perfect_bypassed_footer">Bit-Perfect çıkış hazır, bu nedenle soluk ayarlar atlanır ve Dolby Atmos sürümleri istenmez. DAC çıkarıldığında veya mod kapatıldığında yeniden çalışırlar.</string>
-    <string name="bit_perfect_sheet_warning">Parçayı DAC\'a değiştirmeden gönderir. Ekolayzır, ses yüksekliği normalleştirme, çapraz geçiş, Automix, çalma hızı ve ReChord\'un ses düzeyi atlanır.</string>
-    <string name="bit_perfect_mode_off_subtitle">Ses, Android\'in mikseri ve ReChord\'un efektlerinden geçer.</string>
+    <string name="bit_perfect_sheet_warning">Parçayı DAC\'a değiştirmeden gönderir. Ekolayzır, ses yüksekliği normalleştirme, çapraz geçiş, Automix, çalma hızı ve Music+\'un ses düzeyi atlanır.</string>
+    <string name="bit_perfect_mode_off_subtitle">Ses, Android\'in mikseri ve Music+\'un efektlerinden geçer.</string>
     <string name="bit_perfect_mode_usb_android">USB DAC</string>
     <string name="bit_perfect_mode_usb_android_request">Android ve DAC, PCM biçimini desteklediğinde kodu çözülmüş ses için Bit-Perfect oynatma ister.</string>
     <string name="bit_perfect_usb_no_profiles">Standart Android USB çıkışı kullanılıyor</string>
@@ -1442,13 +1442,13 @@
     <string name="bit_perfect_mode_dap_exclusive_subtitle">Kendi DAC\'ı olan müzik çalarlar için. Kulaklık veya hat çıkışını her parçanın kendi hızında özel olarak açar. Her cihaz özel moda izin vermez.</string>
     <string name="bit_perfect_requires_android_8_1">Android 8.1 veya üstü gerekir</string>
     <string name="bit_perfect_mode_usb_direct">USB DAC (doğrudan sürücü)</string>
-    <string name="bit_perfect_mode_usb_direct_subtitle">ReChord, DAC\'ı her Android sürümünde kendisi yönetir ve ses düzeyini DAC üzerinde ayarlar. USB izni ister. Normal çıkıştan çok daha yüksek ses verebilir.</string>
+    <string name="bit_perfect_mode_usb_direct_subtitle">Music+, DAC\'ı her Android sürümünde kendisi yönetir ve ses düzeyini DAC üzerinde ayarlar. USB izni ister. Normal çıkıştan çok daha yüksek ses verebilir.</string>
     <string name="dac_volume">DAC ses düzeyi</string>
     <string name="dac_volume_subtitle">DAC\'ın kendisinde ayarlanır; müzik ölçeklenmez</string>
     <string name="usb_allow_fixed_volume">Ses kontrolü olmayan DAC\'lara izin ver</string>
     <string name="usb_allow_fixed_volume_subtitle">Aksi takdirde böyle bir DAC normal çıkıştan çalar</string>
     <string name="usb_allow_fixed_volume_confirm_title">Tam ölçekte çalınsın mı?</string>
-    <string name="usb_allow_fixed_volume_confirm_message">ReChord bu tür bir DAC\'ın ses düzeyini ayarlayamaz, bu yüzden tam ölçekte çalar ve yalnızca varsa DAC\'ın kendi düğmesi ses düzeyini denetler. Hassas kulaklıklarla tehlikeli derecede yüksek olabilir.</string>
+    <string name="usb_allow_fixed_volume_confirm_message">Music+ bu tür bir DAC\'ın ses düzeyini ayarlayamaz, bu yüzden tam ölçekte çalar ve yalnızca varsa DAC\'ın kendi düğmesi ses düzeyini denetler. Hassas kulaklıklarla tehlikeli derecede yüksek olabilir.</string>
     <string name="convert_for_limited_dac">DAC sınırı üstünde yeniden örnekle</string>
     <string name="convert_for_limited_dac_subtitle">USB ve kablolu. Yalnızca parça DAC\'ınızın en yüksek örnekleme hızını aştığında yeniden örnekler.</string>
     <string name="bit_perfect_confirm_title">Bit-Perfect çıkış açılsın mı?</string>
@@ -1459,7 +1459,7 @@
     <string name="bit_perfect_status_waiting">Desteklenen bir çıkışta kayıpsız parça bekleniyor</string>
     <string name="bit_perfect_status_unavailable">Bu parça için kullanılamıyor (%1$s)</string>
     <string name="automix_overview">Automix genel bakış</string>
-    <string name="diwali_title">ReChord mutlu Diwali diler</string>
+    <string name="diwali_title">Music+ mutlu Diwali diler</string>
     <string name="diwali_subtitle">Bu ışık festivali evinizi neşeyle, günlerinizi müzikle doldursun.</string>
     <string name="diwali_cta">Kutlayalım</string>
     <string name="usb_volume_software_active">Doğrudan USB · Yazılımsal ses düzeyi</string>
@@ -1468,7 +1468,7 @@
     <string name="usb_volume_waiting">Doğrudan USB bekleniyor · Bu sırada Android medya ses düzeyi kullanılır</string>
     <string name="usb_volume_android">Android medya ses düzeyi</string>
     <string name="usb_software_volume">USB yazılım sesi</string>
-    <string name="usb_software_volume_subtitle">Donanım ses kontrolü olmayan DAC\'larda ReChord ses kaydırıcısını kullan</string>
+    <string name="usb_software_volume_subtitle">Donanım ses kontrolü olmayan DAC\'larda Music+ ses kaydırıcısını kullan</string>
     <string name="usb_volume_fixed_permission">Alternatif olarak sabit ses düzeyine izin ver</string>
     <string name="bit_perfect_standard_output">Standart ses çıkışı</string>
     <string name="local_album_artists">Albüm sanatçıları</string>
@@ -1524,7 +1524,7 @@
     <string name="lyrics_share_image">Görsel</string>
     <string name="lyrics_share_saving">Kaydediliyor…</string>
     <string name="lyrics_share_gradient">Gradyan</string>
-    <string name="lyrics_share_show_logo">ReChord logosunu göster</string>
+    <string name="lyrics_share_show_logo">Music+ logosunu göster</string>
     <string name="sort_track_number">Parça numarası</string>
     <string name="download_liked_songs">Beğenilen şarkıları indir</string>
     <string name="download_liked_songs_subtitle">Beğendiğin müzikleri ve bundan sonra beğendiğin her şarkıyı indirir</string>
@@ -1543,7 +1543,7 @@
     <string name="replay_year_open">Replay %1$s özetini aç</string>
     <string name="replay_year_building">Yılın hazırlanıyor…</string>
     <string name="replay_year_opener_start">Senin</string>
-    <string name="replay_year_opener_end">ReChord yılın</string>
+    <string name="replay_year_opener_end">Music+ yılın</string>
     <string name="replay_year_opener_detail">Neler dinlediğine geri dönüp bakalım.</string>
     <string name="replay_year_minutes_start">Bu yıl dinleme süren</string>
     <string name="replay_year_minutes_days_start">Bu tam</string>
@@ -1731,9 +1731,9 @@
     <string name="local_edit_tags_app_only_badge">App-only edit (file is not modified)</string>
     <string name="local_edit_tags_saved">Tags saved</string>
     <string name="local_edit_tags_failed">Could not update the audio file</string>
-    <string name="local_edit_tags_saved_app_only">Saved in ReChord only (file not modified)</string>
+    <string name="local_edit_tags_saved_app_only">Saved in Music+ only (file not modified)</string>
     <string name="local_edit_tags_permission_denied">Permission needed to update this file on storage</string>
-    <string name="local_edit_tags_save_app_only_action">Save in ReChord only</string>
+    <string name="local_edit_tags_save_app_only_action">Save in Music+ only</string>
     <string name="local_edit_tags_grant_all_files_action">Open Settings</string>
     <string name="local_edit_tags_field_title">Title</string>
     <string name="local_edit_tags_field_artist">Artist</string>
@@ -1750,7 +1750,7 @@
     <string name="local_delete_done">Deleted from device</string>
     <string name="local_delete_failed">Could not delete file(s)</string>
     <string name="local_all_files_prompt_title">Allow file management access?</string>
-    <string name="local_all_files_prompt_message">Granting All files access lets ReChord edit tags and delete local audio files directly without a system prompt each time. You can also continue without it and approve each action.</string>
+    <string name="local_all_files_prompt_message">Granting All files access lets Music+ edit tags and delete local audio files directly without a system prompt each time. You can also continue without it and approve each action.</string>
     <string name="local_all_files_open_settings">Open Settings</string>
     <string name="local_all_files_continue_prompt">Ask each time</string>
     <string name="local_tab_hi_res">Hi-Res</string>
@@ -1783,7 +1783,7 @@
     <string name="dac_volume_software">Yazılımsal ses düzeyi</string>
     <string name="download_save_to">Kaydetme konumu</string>
     <string name="download_save_to_subtitle">Mevcut indirmeler oldukları yerde kalır. Çevrimdışı akış paketleri her zaman gizli kalır ve birden fazla klasördeki kopyalar ek depolama alanı kullanır.</string>
-    <string name="download_save_mode_music">Music/ReChord</string>
+    <string name="download_save_mode_music">Music/Music+</string>
     <string name="download_save_mode_music_detail">Dosya yöneticileri ve diğer müzik uygulamaları tarafından görülebilir (varsayılan)</string>
     <string name="download_save_mode_custom">Klasör seç</string>
     <string name="download_save_mode_custom_detail">Dahili depolamada veya SD kartta herhangi bir klasör seçin</string>
@@ -1821,7 +1821,7 @@
     <string name="vinyl_landscape_full_disc">Yatayda tam plak</string>
     <string name="vinyl_landscape_full_disc_subtitle">Yatay modda kırpılmış dikey stil yerine plağın tamamını göster</string>
     <string name="keep_screen_on">Ekranı açık tut</string>
-    <string name="keep_screen_on_subtitle">ReChord kullanırken ekranın kapanmasını önler</string>
+    <string name="keep_screen_on_subtitle">Music+ kullanırken ekranın kapanmasını önler</string>
     <string name="keep_screen_on_off">Kapalı</string>
     <string name="keep_screen_on_now_playing">Şimdi Çalınıyor</string>
     <string name="keep_screen_on_always">Her zaman</string>
@@ -1868,7 +1868,7 @@
     <string name="artwork_source_ytm">YouTube Music</string>
     <string name="artwork_updating_progress">%1$d / %2$d parça güncelleniyor…</string>
     <string name="artwork_updated">Kapak güncellendi</string>
-    <string name="artwork_updated_app_only">Kapak ReChord içine kaydedildi</string>
+    <string name="artwork_updated_app_only">Kapak Music+ içine kaydedildi</string>
     <string name="artwork_update_failed">Kapak güncellenemedi</string>
     <string name="artwork_no_results">Kapak bulunamadı</string>
     <string name="artwork_apply">Uygula</string>
@@ -1889,7 +1889,7 @@
     <string name="discord_artwork_source_apple_music_detail">Kapakları Apple Music\'te ara</string>
     <string name="discord_artwork_source_deezer_detail">Kapakları Deezer\'da ara</string>
     <string name="discord_artwork_source_youtube_music_detail">Kapakları YouTube Music\'te ara</string>
-    <string name="discord_artwork_source_off_detail">Kapak aramak yerine ReChord simgesini göster</string>
+    <string name="discord_artwork_source_off_detail">Kapak aramak yerine Music+ simgesini göster</string>
     <!-- Google Drive backup (DriveBackupScreen) -->
     <string name="drive_backup_title">Google Drive yedeği</string>
     <string name="drive_backup_unavailable">Google Drive yedeği için bu cihazda bulunmayan Google Play Hizmetleri gerekir.</string>
@@ -1982,7 +1982,7 @@
     <string name="secure_dns_custom_url_label">DNS-over-HTTPS URL\'si</string>
     <string name="secure_dns_custom_url_placeholder">https://example.com/dns-query</string>
     <string name="secure_dns_custom_url_invalid">Kimlik bilgisi içermeyen geçerli bir https:// URL\'si girin</string>
-    <string name="secure_dns_footer">Sistem ayarlarını değiştirmeden ReChord içindeki DNS sorgularını HTTPS üzerinden şifreler. Yerel ve LAN adresleri sistem DNS\'inde kalır.</string>
+    <string name="secure_dns_footer">Sistem ayarlarını değiştirmeden Music+ içindeki DNS sorgularını HTTPS üzerinden şifreler. Yerel ve LAN adresleri sistem DNS\'inde kalır.</string>
     <string name="playlist_cover_upload_refused">YouTube Music bu kapağı güncelleyemedi. Hesabınızın doğrulanması gerekebilir.</string>
     <string name="artwork_crop_hint">Taşımak için sürükleyin · Yakınlaştırmak için sıkıştırın</string>
     <string name="artwork_reset_crop">Kırpmayı sıfırla</string>
@@ -2047,7 +2047,7 @@
     <string name="jellyfin_subtitle">Jellyfin sunucunuzdaki müzikler</string>
     <string name="jellyfin_not_configured">Kaynaklar altından bir sunucu bağlayın</string>
     <string name="jellyfin_empty">Jellyfin sunucusunda ses dosyası bulunamadı. Kaynaklar bölümünden sunucuyu kontrol edin.</string>
-    <string name="jellyfin_description">Orijinal ses dosyalarınıza doğrudan göz atmak ve oynatmak için ReChord uygulamasını Jellyfin sunucunuza bağlayın.</string>
+    <string name="jellyfin_description">Orijinal ses dosyalarınıza doğrudan göz atmak ve oynatmak için Music+ uygulamasını Jellyfin sunucunuza bağlayın.</string>
     <string name="jellyfin_server_url_hint">https://jellyfin.example.com</string>
     <string name="jellyfin_disconnect">Bağlantıyı kes</string>
     <string name="jellyfin_test_failed">Bağlanılamadı: %1$s</string>
@@ -2072,8 +2072,8 @@
     <string name="qobuz_app_id_label">App ID</string>
     <string name="qobuz_app_secret_label">App Secret</string>
     <string name="qobuz_vpn_regional_note">Qobuz sign-in is only available in Qobuz-supported countries. If your region isn\'t supported, turn on a VPN to a supported country to sign in once — after signing in, streaming usually works without a VPN.</string>
-    <string name="qobuz_geo_blocked_banner">Qobuz blocked sign-in in your region (this is a Qobuz regional restriction, not a ReChord issue). Connect a VPN to a Qobuz-supported country and retry, or close this page to sign in with an Auth Token.</string>
-    <string name="qobuz_geo_blocked_error">Qobuz isn\'t available in your current region (not a ReChord issue). Turn on a VPN to a Qobuz-supported country to sign in once, or enter your own App ID and Secret under Advanced.</string>
+    <string name="qobuz_geo_blocked_banner">Qobuz blocked sign-in in your region (this is a Qobuz regional restriction, not a Music+ issue). Connect a VPN to a Qobuz-supported country and retry, or close this page to sign in with an Auth Token.</string>
+    <string name="qobuz_geo_blocked_error">Qobuz isn\'t available in your current region (not a Music+ issue). Turn on a VPN to a Qobuz-supported country to sign in once, or enter your own App ID and Secret under Advanced.</string>
     <string name="qobuz_no_subscription_warning">No active Qobuz streaming subscription detected. 30-second previews are skipped automatically.</string>
     <string name="qobuz_priority_note">Qobuz is checked first at maximum quality even when addons are installed, falling back to addons and YouTube when a track isn\'t available.</string>
 

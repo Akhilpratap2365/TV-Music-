@@ -296,12 +296,28 @@ internal class AppPlaybackActions(
         scope.launch {
             if (refusedByHost()) return@launch
             val c = controller ?: return@launch
+            val tappedSong = songs.getOrNull(index)
+            val (resolvedSongs, resolvedIndex) = when {
+                tappedSong != null && com.music.bitchord.data.spotify.SpotifyAppRepository.isSpotifySong(tappedSong) -> {
+                    com.music.bitchord.data.spotify.SpotifyAppRepository.recordPlayed(tappedSong)
+                    com.music.bitchord.data.spotify.SpotifyAppRepository.resolvePlayableQueue(songs, index)
+                }
+                tappedSong != null && com.music.bitchord.data.apple.AppleMusicAppRepository.isAppleSong(tappedSong) -> {
+                    com.music.bitchord.data.apple.AppleMusicAppRepository.recordPlayed(tappedSong)
+                    com.music.bitchord.data.apple.AppleMusicAppRepository.resolvePlayableQueue(songs, index)
+                }
+                else -> songs to index
+            }
+            if (resolvedSongs.isEmpty()) {
+                shell.showQueueNotice("Couldn't resolve track for playback")
+                return@launch
+            }
             val currentTimeline = player.queue.takeIf { it.size == c.mediaItemCount }
                 ?: (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
             val currentIndex = c.currentMediaItemIndex
 
             if (ListenTogether.state.value.inParty) {
-                val selectedSong = songs.getOrNull(index) ?: return@launch
+                val selectedSong = resolvedSongs.getOrNull(resolvedIndex) ?: return@launch
                 val party = ListenTogether.state.value
                 val partyQueue = party.queue.items
                 val partyIndex = partyQueueIndexOf(party.queue, party.playback, party.playback.track?.videoId)
@@ -317,15 +333,15 @@ internal class AppPlaybackActions(
                 )
                 c.playSongs(timeline, 0)
             } else {
-                val bounded = boundedContext || songs.size > BoundedQueuePlanner.MAX_PHYSICAL_CONTEXT
+                val bounded = boundedContext || resolvedSongs.size > BoundedQueuePlanner.MAX_PHYSICAL_CONTEXT
                 if (bounded && !CastController.state.value.casting) {
-                    c.playBoundedContext(songs, index, source, continuationToken)
+                    c.playBoundedContext(resolvedSongs, resolvedIndex, source, continuationToken)
                 } else {
                     val result = QueueCoordinator.buildContextQueue(
                         currentTimeline = currentTimeline,
                         currentIndex = currentIndex,
-                        newContextSongs = songs,
-                        selectedIndex = index,
+                        newContextSongs = resolvedSongs,
+                        selectedIndex = resolvedIndex,
                         contextSource = source,
                     )
                     c.playSongs(result.timeline, result.startIndex)

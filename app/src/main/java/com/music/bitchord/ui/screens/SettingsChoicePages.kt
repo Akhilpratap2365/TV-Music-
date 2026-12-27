@@ -325,7 +325,7 @@ internal fun SettingsColophon(version: String, onOpenCredits: () -> Unit) {
     Text(
         text = buildAnnotatedString {
             val build = com.music.bitchord.BuildConfig.BUILD_NUMBER
-            append("ReChord $version${if (build.isEmpty()) "" else " (b$build)"}  ·  ")
+            append("Music+ $version${if (build.isEmpty()) "" else " (b$build)"}  ·  ")
             withLink(LinkAnnotation.Url(REPO_URL, linkStyles, safeOpen)) { append("GitHub") }
             append("  ·  ")
             withLink(LinkAnnotation.Url(LICENSE_URL, linkStyles, safeOpen)) { append("GPL-3.0") }

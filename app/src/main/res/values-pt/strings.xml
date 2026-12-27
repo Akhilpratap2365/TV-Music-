@@ -123,10 +123,10 @@
     <string name="dolby_atmos_open_failed">Não foi possível abrir as configurações do Dolby Atmos</string>
     <string name="update_available">Atualização disponível: v%1$s</string>
     <string name="software_update">Atualização de software</string>
-    <string name="update_available_body">O ReChord %1$s está disponível para download.</string>
-    <string name="update_downloading_body">Baixando ReChord %1$s…</string>
-    <string name="update_ready_body">ReChord %1$s está pronto para instalar.</string>
-    <string name="update_failed_body">Não foi possível baixar o ReChord %1$s.</string>
+    <string name="update_available_body">O Music+ %1$s está disponível para download.</string>
+    <string name="update_downloading_body">Baixando Music+ %1$s…</string>
+    <string name="update_ready_body">Music+ %1$s está pronto para instalar.</string>
+    <string name="update_failed_body">Não foi possível baixar o Music+ %1$s.</string>
     <string name="download_now">Baixar agora</string>
     <string name="install_now">Instalar agora</string>
     <string name="later">Mais tarde</string>
@@ -154,7 +154,7 @@
     <string name="widget_previous">Anterior</string>
     <string name="widget_artwork">Capa do álbum</string>
     <string name="widget_nothing_played">Nada foi tocado ainda</string>
-    <string name="widget_open_bitchord">Abrir ReChord</string>
+    <string name="widget_open_bitchord">Abrir Music+</string>
     <string name="widget_preview_title">Título da música</string>
     <string name="widget_preview_artist">Artista</string>
     <string name="widget_pill_label">Tocando agora 4×1</string>
@@ -176,7 +176,7 @@
     <string name="reset_listening_stats">Redefinir estatísticas de reprodução</string>
     <string name="reset_listening_stats_subtitle">Limpa todas as estatísticas do Replay salvas neste dispositivo</string>
     <string name="reset_listening_stats_title">Redefinir estatísticas de reprodução?</string>
-    <string name="reset_listening_stats_warning">Isso apaga permanentemente todas as estatísticas do ReChord Replay salvas neste dispositivo. Suas músicas, playlists e configurações permanecem intactas.</string>
+    <string name="reset_listening_stats_warning">Isso apaga permanentemente todas as estatísticas do Music+ Replay salvas neste dispositivo. Suas músicas, playlists e configurações permanecem intactas.</string>
     <string name="reset_listening_stats_include_local">Redefinir também o histórico de músicas locais</string>
     <string name="reset_listening_stats_confirm">Redefinir</string>
     <string name="reset_listening_stats_done">Estatísticas de reprodução redefinidas</string>
@@ -188,7 +188,7 @@
     <string name="cancel_all">Cancelar tudo</string>
     <string name="language">Idioma</string>
     <string name="app_language">Idioma do aplicativo</string>
-    <string name="app_language_description">Escolha o idioma usado pelo ReChord.</string>
+    <string name="app_language_description">Escolha o idioma usado pelo Music+.</string>
     <string name="english">Inglês</string>
     <string name="spanish">Espanhol</string>
     <string name="french">Francês</string>
@@ -284,10 +284,10 @@
     <string name="beta">Beta</string>
     <string name="refresh_rate">Taxa de atualização</string>
     <string name="high_performance_before_enabling">Antes de ativar</string>
-    <string name="high_performance_battery_warning">Primeiro, defina o uso da bateria do ReChord como Irrestrito. Taxas de atualização mais altas usam mais bateria, CPU e GPU, e podem aquecer seu dispositivo.</string>
+    <string name="high_performance_battery_warning">Primeiro, defina o uso da bateria do Music+ como Irrestrito. Taxas de atualização mais altas usam mais bateria, CPU e GPU, e podem aquecer seu dispositivo.</string>
     <string name="open_battery_settings">Abrir configurações da bateria</string>
     <string name="enable_high_performance_title">Ativar modo de alto desempenho?</string>
-    <string name="enable_high_performance_confirmation">Ative apenas se o uso de bateria do ReChord estiver definido como Irrestrito. O Android ainda pode limitar a taxa de atualização quando o dispositivo estiver quente ou com pouca bateria.</string>
+    <string name="enable_high_performance_confirmation">Ative apenas se o uso de bateria do Music+ estiver definido como Irrestrito. O Android ainda pode limitar a taxa de atualização quando o dispositivo estiver quente ou com pouca bateria.</string>
     <string name="enable">Ativar</string>
     <string name="not_yet">Ainda não</string>
     <string name="activity">Atividade</string>
@@ -324,7 +324,7 @@
     <string name="discord_show_audio_quality_subtitle">Especificações Hi-Res, lossless e Dolby no cartão de status</string>
     <string name="discord_show_output_device">Mostrar dispositivo de saída</string>
     <string name="discord_show_output_device_subtitle">DAC USB ou dispositivo Bluetooth conectado no cartão</string>
-    <string name="discord_sign_in_footer">O login abre a página de login do Discord. Nada é digitado no ReChord.</string>
+    <string name="discord_sign_in_footer">O login abre a página de login do Discord. Nada é digitado no Music+.</string>
     <string name="discord_token">Token do Discord</string>
     <string name="discord_token_description">Cole o token da sua conta do Discord. Ele permanece criptografado neste dispositivo e é enviado apenas para o Discord.</string>
     <string name="discord_token_rejected">O Discord rejeitou esse token.</string>
@@ -365,7 +365,7 @@
     <string name="downloads_finished">Downloads · concluídos</string>
     <string name="downloading_progress">Baixando · %1$d%%</string>
     <string name="starting">Iniciando</string>
-    <string name="saved_to_bitchord_folder">Salvo em Música/ReChord</string>
+    <string name="saved_to_bitchord_folder">Salvo em Música/Music+</string>
     <string name="nothing_downloading">Nenhum download em andamento</string>
     <string name="nothing_to_explore">Nada para explorar agora</string>
     <string name="no_youtube_music_results">Sem resultados do YouTube Music</string>
@@ -449,7 +449,7 @@
     <string name="sleep_timer_custom">Personalizado</string>
     <string name="start_sleep_timer">Iniciar temporizador</string>
     <string name="sources_no_lossless">Nenhuma fonte habilitada pode fornecer áudio lossless. Adicione um módulo personalizado para tocar arquivos lossless sem transcodificação.</string>
-    <string name="sources_order_footer">Se uma fonte não tiver a faixa, o ReChord tenta a próxima. Fontes acima do YouTube podem substituí-lo quando encontram uma versão melhor.</string>
+    <string name="sources_order_footer">Se uma fonte não tiver a faixa, o Music+ tenta a próxima. Fontes acima do YouTube podem substituí-lo quando encontram uma versão melhor.</string>
     <string name="sources_order_header">Fontes, tentadas nesta ordem</string>
     <string name="sources_quality_capped">Esta conexão está definida abaixo de Alta qualidade, então os fluxos são transcodificados. Downloads não são afetados.</string>
     <string name="jiosaavn_mismatch_warning">Pode encontrar a versão errada de uma música. Ative por sua conta e risco.</string>
@@ -494,7 +494,7 @@
     <string name="biggest_day_note">Seu maior dia foi %1$s com %2$s de música.</string>
     <string name="close_replay">Fechar Replay</string>
     <string name="couldnt_draw_picture">Não foi possível criar a imagem</string>
-    <string name="default_replay_holder">Ouvinte ReChord</string>
+    <string name="default_replay_holder">Ouvinte Music+</string>
     <string name="different_albums">Álbuns diferentes</string>
     <string name="genres_pending">Gêneros aparecerão conforme seu histórico cresce</string>
     <string name="hour_am">%1$d AM</string>
@@ -524,7 +524,7 @@
     <string name="replay_artist_end"> continuou voltando.</string>
     <string name="replay_artist_focus">Um artista</string>
     <string name="replay_artist_start">Todo o mês, </string>
-    <string name="replay_empty_description">Ouça um pouco mais e o ReChord criará um Replay.</string>
+    <string name="replay_empty_description">Ouça um pouco mais e o Music+ criará um Replay.</string>
     <string name="replay_genre_end"> moldaram seu som.</string>
     <string name="replay_genre_focus">Seus gêneros</string>
     <string name="replay_genre_start">Juntos, </string>
@@ -577,7 +577,7 @@
     <string name="webdav_subtitle">Música no seu servidor</string>
     <string name="webdav_not_configured">Conecte um servidor em Fontes</string>
     <string name="webdav_empty">Nenhum arquivo de áudio encontrado no servidor WebDAV. Verifique a URL nas Configurações.</string>
-    <string name="webdav_description">Conecte o ReChord a uma pasta de música WebDAV: seu diretório de Música do Nextcloud ou qualquer servidor compatível com WebDAV.</string>
+    <string name="webdav_description">Conecte o Music+ a uma pasta de música WebDAV: seu diretório de Música do Nextcloud ou qualquer servidor compatível com WebDAV.</string>
     <string name="webdav_server_url">URL do servidor</string>
     <string name="webdav_server_url_hint">https://cloud.example.com/remote.php/dav/files/user/Music</string>
     <string name="webdav_disconnect">Desconectar</string>
@@ -594,7 +594,7 @@
     <string name="smb_subtitle">Música em um compartilhamento de rede</string>
     <string name="smb_not_configured">Conecte um compartilhamento em Fontes</string>
     <string name="smb_empty">Nenhum arquivo de áudio encontrado no compartilhamento SMB. Verifique o servidor em Fontes.</string>
-    <string name="smb_description">Conecte o ReChord a uma pasta de música compartilhada: um NAS ou compartilhamento do Windows via SMB.</string>
+    <string name="smb_description">Conecte o Music+ a uma pasta de música compartilhada: um NAS ou compartilhamento do Windows via SMB.</string>
     <string name="smb_server_hint">nas.local or 192.168.1.10:4445</string>
     <string name="smb_share_hint">Nome do compartilhamento, ex. Music</string>
     <string name="smb_folder_hint">Pasta (opcional)</string>
@@ -639,11 +639,11 @@
     <string name="no_listening_history">sem histórico</string>
     <string name="no_local_albums">Nenhum álbum ou playlist ainda. Baixe um álbum e ele aparecerá aqui.</string>
     <string name="no_local_albums_device">Nenhum álbum ainda. As músicas são agrupadas em álbuns pelas tags, então arquivos sem tag de álbum ficam em Músicas.</string>
-    <string name="no_tracks_device">Nenhuma música encontrada. Escolha onde procurar em Gerenciar pastas no menu e confira se o ReChord pode ler suas músicas.</string>
+    <string name="no_tracks_device">Nenhuma música encontrada. Escolha onde procurar em Gerenciar pastas no menu e confira se o Music+ pode ler suas músicas.</string>
     <string name="local_invert_selection">Inverter seleção</string>
     <string name="local_recently_added_note">Últimas %1$d músicas adicionadas</string>
     <string name="play_your_replay">Tocar seu Replay</string>
-    <string name="counted_on_device_with_bitchord">Contabilizado neste dispositivo com ReChord</string>
+    <string name="counted_on_device_with_bitchord">Contabilizado neste dispositivo com Music+</string>
     <string name="this_month">Este mês</string>
     <string name="this_year">Este ano</string>
     <string name="all_time">Todo o tempo</string>
@@ -750,7 +750,7 @@
     <string name="listen_together_code">Código da festa</string>
     <string name="listen_together_code_footer">Leia em voz alta ou envie. O e I não são usados, então um “ó” é sempre zero.</string>
     <string name="copy_code">Copiar código</string>
-    <string name="listen_together_share_text">Ouça comigo no ReChord — código da festa %1$s</string>
+    <string name="listen_together_share_text">Ouça comigo no Music+ — código da festa %1$s</string>
     <string name="listen_together_now_playing">Tocando agora</string>
     <string name="listen_together_nothing_playing">Nada tocando ainda</string>
     <string name="listen_together_listening">Ouvindo · %1$d de %2$d</string>
@@ -787,7 +787,7 @@
     <string name="listen_together_custom_server_dialog_message">Esta festa está hospedada em um servidor externo:\n\n%1$s\n\nQuer trocar seu servidor de festas e entrar na festa %2$s?</string>
     <string name="listen_together_custom_server_switch_and_join">Trocar e entrar</string>
     <string name="listen_together_official_server_dialog_title">Mudar para o servidor oficial?</string>
-    <string name="listen_together_official_server_dialog_message">Esta festa está hospedada no servidor oficial do ReChord.\n\nQuer voltar ao servidor oficial e entrar na festa %1$s?</string>
+    <string name="listen_together_official_server_dialog_message">Esta festa está hospedada no servidor oficial do Music+.\n\nQuer voltar ao servidor oficial e entrar na festa %1$s?</string>
     <string name="listen_together_switch_failed_stayed_in_party">Não foi possível entrar na festa: %1$s. Você continua na festa %2$s.</string>
     <string name="listen_together_switch_failed">Não foi possível entrar na festa: %1$s.</string>
     <string name="listen_together_ping">%1$d ms</string>
@@ -824,9 +824,9 @@
 
     <string name="add_addon">Adicionar extensão</string>
 
-    <string name="add_addon_detail">Aponte o ReChord para um servidor de extensão que você hospeda ou recebeu um link</string>
+    <string name="add_addon_detail">Aponte o Music+ para um servidor de extensão que você hospeda ou recebeu um link</string>
 
-    <string name="addon_url_description">Cole a URL da extensão — raiz ou manifest.json. O ReChord lerá os conteúdos disponíveis.</string>
+    <string name="addon_url_description">Cole a URL da extensão — raiz ou manifest.json. O Music+ lerá os conteúdos disponíveis.</string>
 
 
     <string name="automix_mode_balanced">Equilibrado</string>
@@ -1048,7 +1048,7 @@
 
     <string name="source_skipped_by_quality">Não usado em %1$s · qualidade definida para %2$s</string>
 
-    <string name="source_unrecognised">O ReChord não reconheceu esse link</string>
+    <string name="source_unrecognised">O Music+ não reconheceu esse link</string>
 
     <string name="start_radio">Iniciar rádio</string>
 
@@ -1083,7 +1083,7 @@
 
     <string name="auto_login_title">Sign in to YouTube on your phone</string>
 
-    <string name="auto_login_subtitle">Open ReChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">Open Music+ on your phone to sign in</string>
 
     <string name="auto_empty_recents_title">No recent songs</string>
 
@@ -1127,7 +1127,7 @@
     <string name="smart_version_alignment">Alinhamento de áudio inteligente</string>
     <string name="smart_version_alignment_subtitle">Analisa as formas de onda para encontrar o momento exato de reprodução correspondente</string>
 
-    <string name="equalizer_footer">Shapes the sound inside ReChord, before it reaches the system.</string>
+    <string name="equalizer_footer">Shapes the sound inside Music+, before it reaches the system.</string>
 
     <string name="equalizer_dynamic">Dynamic</string>
 
@@ -1181,7 +1181,7 @@
 
     <string name="system_equalizer_subtitle">Your device\'s own panel</string>
 
-    <string name="system_equalizer_footer">Runs after ReChord\'s, on the whole audio session. Using both applies both.</string>
+    <string name="system_equalizer_footer">Runs after Music+\'s, on the whole audio session. Using both applies both.</string>
 
     <string name="eq_preset_flat">Flat</string>
 
@@ -1388,7 +1388,7 @@
     <string name="replay_period_monthly">Mensal</string>
     <string name="replay_period_yearly">Anual</string>
     <string name="replay_period_lifetime">Sempre</string>
-    <string name="onboarding_title">Milhões de músicas, em streaming no ReChord</string>
+    <string name="onboarding_title">Milhões de músicas, em streaming no Music+</string>
     <string name="onboarding_name_prompt">Como devemos chamar você?</string>
     <string name="onboarding_name_hint">Seu nome</string>
     <string name="onboarding_name_footer">Seus amigos veem isso no Ouvir juntos. Você pode mudar depois em Configurações.</string>
@@ -1398,7 +1398,7 @@
     <string name="onboarding_sign_in_google">Entrar com o Google</string>
     <string name="onboarding_skip_sign_in">Pular login</string>
     <string name="onboarding_back">Voltar</string>
-    <string name="wear_os_section">ReChord para Wear OS</string>
+    <string name="wear_os_section">Music+ para Wear OS</string>
     <string name="wear_os_page_title">Wear OS</string>
     <string name="wear_os_your_watches">Seus relógios</string>
     <string name="wear_os_value_none">Nenhum relógio</string>
@@ -1408,7 +1408,7 @@
     <string name="wear_os_no_watch">Nenhum relógio conectado</string>
     <string name="wear_os_no_watch_subtitle">Primeiro, pareie um relógio Wear OS com este telefone no app complementar dele.</string>
     <string name="wear_os_checking">Verificando…</string>
-    <string name="wear_os_not_installed">O ReChord não está neste relógio</string>
+    <string name="wear_os_not_installed">O Music+ não está neste relógio</string>
     <string name="wear_os_up_to_date">Atualizado · %1$s</string>
     <string name="wear_os_update_available">Atualização disponível</string>
     <string name="wear_os_unknown">Instalado · não foi possível verificar a versão</string>
@@ -1425,7 +1425,7 @@
     <string name="wear_os_searching">Procurando seu relógio no Wi-Fi…</string>
     <string name="wear_os_found">Relógio encontrado</string>
     <string name="wear_os_pairing">Pareando…</string>
-    <string name="wear_os_installing">Instalando o ReChord no seu relógio…</string>
+    <string name="wear_os_installing">Instalando o Music+ no seu relógio…</string>
     <string name="wear_os_installed">Instalado. Você pode desativar a depuração sem fio novamente.</string>
     <string name="wear_os_failed">Não deu certo (%1$s). Verifique o código e tente de novo.</string>
     <string name="wear_os_unsupported">Instalar em um relógio exige Android 11 ou superior neste telefone.</string>
@@ -1473,8 +1473,8 @@
     <string name="font_footer">Clássica traz de volta a letra mais grossa e compacta que o app usava antes de ser alinhado ao Apple Music.</string>
     <string name="bit_perfect_output">Saída Bit-Perfect</string>
     <string name="bit_perfect_bypassed_footer">A saída Bit-Perfect está pronta, então os ajustes esmaecidos são ignorados e as versões Dolby Atmos não são solicitadas. Eles voltam a funcionar quando o DAC é desconectado ou o modo é desativado.</string>
-    <string name="bit_perfect_sheet_warning">Envia a faixa ao DAC sem alterações. O equalizador, a normalização de volume, o fade cruzado, o Automix, a velocidade de reprodução e o volume do ReChord são ignorados.</string>
-    <string name="bit_perfect_mode_off_subtitle">O áudio passa pelo mixer do Android e pelos efeitos do ReChord.</string>
+    <string name="bit_perfect_sheet_warning">Envia a faixa ao DAC sem alterações. O equalizador, a normalização de volume, o fade cruzado, o Automix, a velocidade de reprodução e o volume do Music+ são ignorados.</string>
+    <string name="bit_perfect_mode_off_subtitle">O áudio passa pelo mixer do Android e pelos efeitos do Music+.</string>
     <string name="bit_perfect_mode_usb_android">DAC USB</string>
     <string name="bit_perfect_mode_usb_android_request">Solicita reprodução Bit-Perfect do áudio decodificado quando o Android e o DAC são compatíveis com seu formato PCM.</string>
     <string name="bit_perfect_usb_no_profiles">Usando a saída USB padrão do Android</string>
@@ -1490,13 +1490,13 @@
     <string name="bit_perfect_mode_dap_exclusive_subtitle">Para players de música com DAC próprio. Abre a saída de fones ou de linha com exclusividade na taxa de cada faixa. Nem todo dispositivo concede o modo exclusivo.</string>
     <string name="bit_perfect_requires_android_8_1">Requer Android 8.1 ou posterior</string>
     <string name="bit_perfect_mode_usb_direct">DAC USB (driver direto)</string>
-    <string name="bit_perfect_mode_usb_direct_subtitle">O ReChord controla o DAC diretamente, em qualquer versão do Android, e define o volume no próprio DAC. Pede permissão de USB. Pode ser bem mais alto que a saída normal.</string>
+    <string name="bit_perfect_mode_usb_direct_subtitle">O Music+ controla o DAC diretamente, em qualquer versão do Android, e define o volume no próprio DAC. Pede permissão de USB. Pode ser bem mais alto que a saída normal.</string>
     <string name="dac_volume">Volume do DAC</string>
     <string name="dac_volume_subtitle">Definido no próprio DAC; a música não é escalonada</string>
     <string name="usb_allow_fixed_volume">Permitir DACs sem controle de volume</string>
     <string name="usb_allow_fixed_volume_subtitle">Caso contrário, esse DAC toca pela saída normal</string>
     <string name="usb_allow_fixed_volume_confirm_title">Tocar em escala total?</string>
-    <string name="usb_allow_fixed_volume_confirm_message">O ReChord não consegue definir o volume desse tipo de DAC, então ele toca em escala total e só o botão do próprio DAC, se houver, controla o nível. Isso pode ser perigosamente alto com fones sensíveis.</string>
+    <string name="usb_allow_fixed_volume_confirm_message">O Music+ não consegue definir o volume desse tipo de DAC, então ele toca em escala total e só o botão do próprio DAC, se houver, controla o nível. Isso pode ser perigosamente alto com fones sensíveis.</string>
     <string name="convert_for_limited_dac">Reamostrar acima do limite do DAC</string>
     <string name="convert_for_limited_dac_subtitle">USB e cabo. Reamostra apenas quando a faixa excede a taxa máxima do seu DAC.</string>
     <string name="bit_perfect_confirm_title">Ativar a saída Bit-Perfect?</string>
@@ -1507,7 +1507,7 @@
     <string name="bit_perfect_status_waiting">Aguardando uma faixa sem perdas em uma saída compatível</string>
     <string name="bit_perfect_status_unavailable">Indisponível para esta faixa (%1$s)</string>
     <string name="automix_overview">Visão geral do Automix</string>
-    <string name="diwali_title">A ReChord deseja-lhe um feliz Diwali</string>
+    <string name="diwali_title">A Music+ deseja-lhe um feliz Diwali</string>
     <string name="diwali_subtitle">Que este festival de luzes encha a sua casa de alegria e os seus dias de música.</string>
     <string name="diwali_cta">Vamos celebrar</string>
     <string name="usb_volume_software_active">USB direto · Volume por software</string>
@@ -1516,7 +1516,7 @@
     <string name="usb_volume_waiting">Aguardando USB direto · Enquanto isso, volume de mídia do Android</string>
     <string name="usb_volume_android">Volume de mídia do Android</string>
     <string name="usb_software_volume">Volume por software USB</string>
-    <string name="usb_software_volume_subtitle">Usa o controle deslizante de volume do ReChord em DACs sem controle de volume por hardware</string>
+    <string name="usb_software_volume_subtitle">Usa o controle deslizante de volume do Music+ em DACs sem controle de volume por hardware</string>
     <string name="usb_volume_fixed_permission">Permitir volume fixo como alternativa</string>
     <string name="bit_perfect_standard_output">Saída de áudio padrão</string>
     <string name="local_album_artists">Artistas dos álbuns</string>
@@ -1572,7 +1572,7 @@
     <string name="lyrics_share_image">Imagem</string>
     <string name="lyrics_share_saving">Salvando…</string>
     <string name="lyrics_share_gradient">Gradiente</string>
-    <string name="lyrics_share_show_logo">Mostrar logo do ReChord</string>
+    <string name="lyrics_share_show_logo">Mostrar logo do Music+</string>
     <string name="sort_track_number">Número da faixa</string>
     <string name="download_liked_songs">Baixar músicas curtidas</string>
     <string name="download_liked_songs_subtitle">Baixa suas músicas curtidas e cada música que você curtir a partir de agora</string>
@@ -1591,7 +1591,7 @@
     <string name="replay_year_open">Abrir seu Replay %1$s</string>
     <string name="replay_year_building">Preparando o seu ano…</string>
     <string name="replay_year_opener_start">Seu</string>
-    <string name="replay_year_opener_end">no ReChord</string>
+    <string name="replay_year_opener_end">no Music+</string>
     <string name="replay_year_opener_detail">Vamos relembrar o que você ouviu.</string>
     <string name="replay_year_minutes_start">Este ano você ouviu por</string>
     <string name="replay_year_minutes_days_start">Isso dá</string>
@@ -1779,9 +1779,9 @@
     <string name="local_edit_tags_app_only_badge">App-only edit (file is not modified)</string>
     <string name="local_edit_tags_saved">Tags saved</string>
     <string name="local_edit_tags_failed">Could not update the audio file</string>
-    <string name="local_edit_tags_saved_app_only">Saved in ReChord only (file not modified)</string>
+    <string name="local_edit_tags_saved_app_only">Saved in Music+ only (file not modified)</string>
     <string name="local_edit_tags_permission_denied">Permission needed to update this file on storage</string>
-    <string name="local_edit_tags_save_app_only_action">Save in ReChord only</string>
+    <string name="local_edit_tags_save_app_only_action">Save in Music+ only</string>
     <string name="local_edit_tags_grant_all_files_action">Open Settings</string>
     <string name="local_edit_tags_field_title">Title</string>
     <string name="local_edit_tags_field_artist">Artist</string>
@@ -1798,7 +1798,7 @@
     <string name="local_delete_done">Deleted from device</string>
     <string name="local_delete_failed">Could not delete file(s)</string>
     <string name="local_all_files_prompt_title">Allow file management access?</string>
-    <string name="local_all_files_prompt_message">Granting All files access lets ReChord edit tags and delete local audio files directly without a system prompt each time. You can also continue without it and approve each action.</string>
+    <string name="local_all_files_prompt_message">Granting All files access lets Music+ edit tags and delete local audio files directly without a system prompt each time. You can also continue without it and approve each action.</string>
     <string name="local_all_files_open_settings">Open Settings</string>
     <string name="local_all_files_continue_prompt">Ask each time</string>
     <string name="local_tab_hi_res">Hi-Res</string>
@@ -1831,7 +1831,7 @@
     <string name="dac_volume_software">Volume por software</string>
     <string name="download_save_to">Salvar em</string>
     <string name="download_save_to_subtitle">Os downloads existentes permanecem onde estão. Pacotes de transmissão offline sempre ficam privados, e cópias em várias pastas usam armazenamento extra.</string>
-    <string name="download_save_mode_music">Music/ReChord</string>
+    <string name="download_save_mode_music">Music/Music+</string>
     <string name="download_save_mode_music_detail">Visível para gerenciadores de arquivos e outros apps de música (padrão)</string>
     <string name="download_save_mode_custom">Escolher uma pasta</string>
     <string name="download_save_mode_custom_detail">Escolha qualquer pasta no armazenamento interno ou em um cartão SD</string>
@@ -1869,7 +1869,7 @@
     <string name="vinyl_landscape_full_disc">Disco inteiro na horizontal</string>
     <string name="vinyl_landscape_full_disc_subtitle">Mostrar o vinil completo na horizontal em vez do estilo recortado</string>
     <string name="keep_screen_on">Manter tela ligada</string>
-    <string name="keep_screen_on_subtitle">Impede que a tela desligue enquanto você usa o ReChord</string>
+    <string name="keep_screen_on_subtitle">Impede que a tela desligue enquanto você usa o Music+</string>
     <string name="keep_screen_on_off">Desativado</string>
     <string name="keep_screen_on_now_playing">Tocando agora</string>
     <string name="keep_screen_on_always">Sempre</string>
@@ -1916,7 +1916,7 @@
     <string name="artwork_source_ytm">YouTube Music</string>
     <string name="artwork_updating_progress">Atualizando %1$d / %2$d faixas…</string>
     <string name="artwork_updated">Capa atualizada</string>
-    <string name="artwork_updated_app_only">Capa salva no ReChord</string>
+    <string name="artwork_updated_app_only">Capa salva no Music+</string>
     <string name="artwork_update_failed">Não foi possível atualizar a capa</string>
     <string name="artwork_no_results">Nenhuma capa encontrada</string>
     <string name="artwork_apply">Aplicar</string>
@@ -1937,7 +1937,7 @@
     <string name="discord_artwork_source_apple_music_detail">Buscar capas no Apple Music</string>
     <string name="discord_artwork_source_deezer_detail">Buscar capas no Deezer</string>
     <string name="discord_artwork_source_youtube_music_detail">Buscar capas no YouTube Music</string>
-    <string name="discord_artwork_source_off_detail">Mostrar o ícone do ReChord em vez de buscar capas</string>
+    <string name="discord_artwork_source_off_detail">Mostrar o ícone do Music+ em vez de buscar capas</string>
     <!-- Google Drive backup (DriveBackupScreen) -->
     <string name="drive_backup_title">Backup no Google Drive</string>
     <string name="drive_backup_unavailable">O backup no Google Drive precisa do Google Play Services, que este dispositivo não tem.</string>
@@ -2030,7 +2030,7 @@
     <string name="secure_dns_custom_url_label">URL DNS-over-HTTPS</string>
     <string name="secure_dns_custom_url_placeholder">https://example.com/dns-query</string>
     <string name="secure_dns_custom_url_invalid">Digite uma URL https:// válida sem credenciais</string>
-    <string name="secure_dns_footer">Criptografa consultas DNS via HTTPS no ReChord sem alterar as configurações do sistema. Endereços locais e LAN continuam no DNS do sistema.</string>
+    <string name="secure_dns_footer">Criptografa consultas DNS via HTTPS no Music+ sem alterar as configurações do sistema. Endereços locais e LAN continuam no DNS do sistema.</string>
     <string name="playlist_cover_upload_refused">O YouTube Music não pôde atualizar esta capa. Sua conta pode precisar de verificação.</string>
     <string name="artwork_crop_hint">Arraste para reposicionar · Faça pinça para ampliar</string>
     <string name="artwork_reset_crop">Redefinir corte</string>
@@ -2095,7 +2095,7 @@
     <string name="jellyfin_subtitle">Música no seu servidor Jellyfin</string>
     <string name="jellyfin_not_configured">Conecte um servidor em Fontes</string>
     <string name="jellyfin_empty">Nenhum arquivo de áudio encontrado no servidor Jellyfin. Verifique o servidor em Fontes.</string>
-    <string name="jellyfin_description">Conecte o ReChord ao seu servidor Jellyfin para navegar e reproduzir seus arquivos de áudio originais diretamente.</string>
+    <string name="jellyfin_description">Conecte o Music+ ao seu servidor Jellyfin para navegar e reproduzir seus arquivos de áudio originais diretamente.</string>
     <string name="jellyfin_server_url_hint">https://jellyfin.example.com</string>
     <string name="jellyfin_disconnect">Desconectar</string>
     <string name="jellyfin_test_failed">Não foi possível conectar: %1$s</string>
@@ -2120,8 +2120,8 @@
     <string name="qobuz_app_id_label">App ID</string>
     <string name="qobuz_app_secret_label">App Secret</string>
     <string name="qobuz_vpn_regional_note">Qobuz sign-in is only available in Qobuz-supported countries. If your region isn\'t supported, turn on a VPN to a supported country to sign in once — after signing in, streaming usually works without a VPN.</string>
-    <string name="qobuz_geo_blocked_banner">Qobuz blocked sign-in in your region (this is a Qobuz regional restriction, not a ReChord issue). Connect a VPN to a Qobuz-supported country and retry, or close this page to sign in with an Auth Token.</string>
-    <string name="qobuz_geo_blocked_error">Qobuz isn\'t available in your current region (not a ReChord issue). Turn on a VPN to a Qobuz-supported country to sign in once, or enter your own App ID and Secret under Advanced.</string>
+    <string name="qobuz_geo_blocked_banner">Qobuz blocked sign-in in your region (this is a Qobuz regional restriction, not a Music+ issue). Connect a VPN to a Qobuz-supported country and retry, or close this page to sign in with an Auth Token.</string>
+    <string name="qobuz_geo_blocked_error">Qobuz isn\'t available in your current region (not a Music+ issue). Turn on a VPN to a Qobuz-supported country to sign in once, or enter your own App ID and Secret under Advanced.</string>
     <string name="qobuz_no_subscription_warning">No active Qobuz streaming subscription detected. 30-second previews are skipped automatically.</string>
     <string name="qobuz_priority_note">Qobuz is checked first at maximum quality even when addons are installed, falling back to addons and YouTube when a track isn\'t available.</string>
 

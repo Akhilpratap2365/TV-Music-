@@ -169,7 +169,7 @@
     <string name="subscriptions">Iscrizioni</string>
     <string name="your_replay">Il tuo Replay</string>
     <string name="your_listening_experience">La tua esperienza di ascolto</string>
-    <string name="default_replay_holder">Ascoltatore ReChord</string>
+    <string name="default_replay_holder">Ascoltatore Music+</string>
     <string name="member_since">Membro da</string>
     <string name="import_spotify">Importa da Spotify</string>
     <string name="import_spotify_subtitle">Da un collegamento playlist</string>
@@ -194,7 +194,7 @@
     <string name="video_mode">Modalità video</string>
     <string name="video_searching">Ricerca di un video musicale…</string>
     <string name="video_missing">Nessun video musicale disponibile</string>
-    <string name="lyrics_style_default">Predefinito di ReChord</string>
+    <string name="lyrics_style_default">Predefinito di Music+</string>
     <string name="lyrics_style_motion">Sollevamento e bagliore</string>
     <string name="lyrics_style_wave">Evidenziazione brillante</string>
     <string name="lyrics_style_lift">Parole in rilievo</string>

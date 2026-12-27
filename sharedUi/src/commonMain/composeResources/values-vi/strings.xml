@@ -167,9 +167,9 @@
     <string name="sign_in">Đăng nhập</string>
     <string name="sign_in_youtube_music">Đăng nhập vào YouTube Music</string>
     <string name="subscriptions">Đã đăng ký</string>
-    <string name="your_replay">ReChord Replay của bạn</string>
+    <string name="your_replay">Music+ Replay của bạn</string>
     <string name="your_listening_experience">Trải nghiệm nghe nhạc của bạn</string>
-    <string name="default_replay_holder">Người nghe ReChord</string>
+    <string name="default_replay_holder">Người nghe Music+</string>
     <string name="member_since">Thành viên từ</string>
     <string name="import_spotify">Nhập từ Spotify</string>
     <string name="import_spotify_subtitle">Từ liên kết danh sách phát</string>
@@ -194,7 +194,7 @@
     <string name="video_mode">Chế độ video</string>
     <string name="video_searching">Đang tìm video âm nhạc…</string>
     <string name="video_missing">Không có video âm nhạc</string>
-    <string name="lyrics_style_default">Mặc định của ReChord</string>
+    <string name="lyrics_style_default">Mặc định của Music+</string>
     <string name="lyrics_style_motion">Nâng lên và phát sáng</string>
     <string name="lyrics_style_wave">Tô sáng lấp lánh</string>
     <string name="lyrics_style_lift">Nâng từng từ</string>

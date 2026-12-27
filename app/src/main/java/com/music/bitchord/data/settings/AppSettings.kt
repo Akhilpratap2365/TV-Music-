@@ -1157,6 +1157,10 @@ object AppSettings {
     val listenBrainzToken = MutableStateFlow("")
     val listenBrainzPrimaryArtistOnly = MutableStateFlow(false)
     val spotifySpdcToken = MutableStateFlow("")
+    val appleMusicUserToken = MutableStateFlow("")
+    val appleMusicStorefront = MutableStateFlow("")
+    val spotifyRecentJson = MutableStateFlow("")
+    val appleRecentJson = MutableStateFlow("")
 
     // ── Discord Rich Presence ───────────────────────────────────────────
 
@@ -1742,6 +1746,10 @@ object AppSettings {
         listenBrainzToken.value = secret(KEY_LISTENBRAINZ_TOKEN)
         listenBrainzPrimaryArtistOnly.value = prefs.getBoolean(KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY, false)
         spotifySpdcToken.value = secret(KEY_SPOTIFY_SPDC_TOKEN)
+        appleMusicUserToken.value = secret(KEY_APPLE_MUSIC_USER_TOKEN)
+        appleMusicStorefront.value = prefs.getString(KEY_APPLE_MUSIC_STOREFRONT, "").orEmpty()
+        spotifyRecentJson.value = prefs.getString(KEY_SPOTIFY_RECENT_JSON, "").orEmpty()
+        appleRecentJson.value = prefs.getString(KEY_APPLE_RECENT_JSON, "").orEmpty()
         replayGenres.value = prefs.getBoolean(KEY_REPLAY_GENRES, true)
         filterNonMusicAudio.value = prefs.getBoolean(KEY_FILTER_NON_MUSIC_AUDIO, true)
         localMusicSort.value = readLocalMusicSort(KEY_LOCAL_MUSIC_SORT)
@@ -2898,6 +2906,27 @@ object AppSettings {
         spotifySpdcToken.value = value
         putSecret(KEY_SPOTIFY_SPDC_TOKEN, value)
         SpotifyToken.invalidate()
+    }
+
+    fun setAppleMusicAuth(userToken: String, storefront: String = "") {
+        val cleanToken = userToken.trim()
+        val cleanSf = storefront.trim().lowercase()
+        appleMusicUserToken.value = cleanToken
+        if (cleanSf.isNotBlank() || cleanToken.isBlank()) {
+            appleMusicStorefront.value = cleanSf
+        }
+        putSecret(KEY_APPLE_MUSIC_USER_TOKEN, cleanToken)
+        prefs.edit().putString(KEY_APPLE_MUSIC_STOREFRONT, appleMusicStorefront.value).apply()
+    }
+
+    fun setSpotifyRecentJson(value: String) {
+        spotifyRecentJson.value = value
+        prefs.edit().putString(KEY_SPOTIFY_RECENT_JSON, value).apply()
+    }
+
+    fun setAppleRecentJson(value: String) {
+        appleRecentJson.value = value
+        prefs.edit().putString(KEY_APPLE_RECENT_JSON, value).apply()
     }
 
     fun setOutputPcmMode(value: OutputPcmMode) {
@@ -4169,6 +4198,10 @@ object AppSettings {
     private const val KEY_LISTENBRAINZ_TOKEN = "listenbrainz_token"
     private const val KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY = "listenbrainz_primary_artist_only"
     private const val KEY_SPOTIFY_SPDC_TOKEN = "spotify_spdc_token"
+    private const val KEY_APPLE_MUSIC_USER_TOKEN = "apple_music_user_token"
+    private const val KEY_APPLE_MUSIC_STOREFRONT = "apple_music_storefront"
+    private const val KEY_SPOTIFY_RECENT_JSON = "spotify_recent_json"
+    private const val KEY_APPLE_RECENT_JSON = "apple_recent_json"
 
     private const val KEY_DISCORD_USERNAME = "discord_username"
     private const val KEY_DISCORD_NAME = "discord_name"

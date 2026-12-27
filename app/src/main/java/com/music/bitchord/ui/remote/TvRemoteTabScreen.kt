@@ -88,6 +88,8 @@ import com.music.bitchord.data.settings.AppMusicSourceStore
 import com.music.bitchord.remote.TvQueueTrack
 import com.music.bitchord.remote.TvRemoteClient
 import com.music.bitchord.remote.TvRemoteState
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val AmoledBg = Color(0xFF000000)
 private val AmoledCard = Color(0xFF0C0C0C)
@@ -508,8 +510,16 @@ private fun RemoteNowPlayingCard(state: TvRemoteState) {
     val duration = state.durationMs.coerceAtLeast(1L)
     var dragging by remember { mutableStateOf(false) }
     var dragPos by remember { mutableFloatStateOf(state.positionMs.toFloat()) }
-    LaunchedEffect(state.positionMs, dragging) {
-        if (!dragging) dragPos = state.positionMs.toFloat()
+    LaunchedEffect(state.positionMs, state.isPlaying, dragging) {
+        if (!dragging) {
+            dragPos = state.positionMs.toFloat()
+            if (state.isPlaying && state.durationMs > 0L) {
+                while (true) {
+                    delay(250L)
+                    dragPos = (dragPos + 250f).coerceAtMost(duration.toFloat())
+                }
+            }
+        }
     }
 
     Surface(
@@ -794,7 +804,7 @@ private fun RemoteUpNextQueue(
                                         onDragEnd = {
                                             val fromPos = draggedPos
                                             if (fromPos in queue.indices) {
-                                                val steps = (dragOffsetY / rowHeightPx).toInt()
+                                                val steps = (dragOffsetY / rowHeightPx).roundToInt()
                                                 val targetPos = (fromPos + steps).coerceIn(0, queue.lastIndex)
                                                 if (targetPos != fromPos) {
                                                     TvRemoteClient.moveQueueItem(

@@ -112,10 +112,10 @@
     <string name="dolby_atmos_open_failed">Tidak dapat membuka pengaturan Dolby Atmos</string>
     <string name="update_available">Pembaruan tersedia: v%1$s</string>
     <string name="software_update">Pembaruan Perangkat Lunak</string>
-    <string name="update_available_body">ReChord %1$s tersedia untuk diunduh.</string>
-    <string name="update_downloading_body">Mengunduh ReChord %1$s…</string>
-    <string name="update_ready_body">ReChord %1$s siap dipasang.</string>
-    <string name="update_failed_body">Gagal mengunduh ReChord %1$s.</string>
+    <string name="update_available_body">Music+ %1$s tersedia untuk diunduh.</string>
+    <string name="update_downloading_body">Mengunduh Music+ %1$s…</string>
+    <string name="update_ready_body">Music+ %1$s siap dipasang.</string>
+    <string name="update_failed_body">Gagal mengunduh Music+ %1$s.</string>
     <string name="download_now">Unduh Sekarang</string>
     <string name="install_now">Pasang Sekarang</string>
     <string name="later">Nanti</string>
@@ -143,7 +143,7 @@
     <string name="widget_previous">Sebelumnya</string>
     <string name="widget_artwork">Sampul album</string>
     <string name="widget_nothing_played">Belum ada yang diputar</string>
-    <string name="widget_open_bitchord">Buka ReChord</string>
+    <string name="widget_open_bitchord">Buka Music+</string>
     <string name="widget_preview_title">Judul lagu</string>
     <string name="widget_preview_artist">Artis</string>
     <string name="widget_pill_label">Sedang diputar 4×1</string>
@@ -165,7 +165,7 @@
     <string name="reset_listening_stats">Atur ulang statistik mendengarkan</string>
     <string name="reset_listening_stats_subtitle">Menghapus semua statistik Replay yang tersimpan di perangkat ini</string>
     <string name="reset_listening_stats_title">Atur ulang statistik mendengarkan?</string>
-    <string name="reset_listening_stats_warning">Ini akan menghapus permanen semua statistik Replay ReChord yang tersimpan di perangkat ini. Lagu, daftar putar, dan pengaturan Anda tetap utuh.</string>
+    <string name="reset_listening_stats_warning">Ini akan menghapus permanen semua statistik Replay Music+ yang tersimpan di perangkat ini. Lagu, daftar putar, dan pengaturan Anda tetap utuh.</string>
     <string name="reset_listening_stats_include_local">Juga atur ulang riwayat putar Musik Lokal</string>
     <string name="reset_listening_stats_confirm">Atur ulang</string>
     <string name="reset_listening_stats_done">Statistik mendengarkan diatur ulang</string>
@@ -177,7 +177,7 @@
     <string name="cancel_all">Batalkan semua</string>
     <string name="language">Bahasa</string>
     <string name="app_language">Bahasa aplikasi</string>
-    <string name="app_language_description">Pilih bahasa yang digunakan ReChord.</string>
+    <string name="app_language_description">Pilih bahasa yang digunakan Music+.</string>
     <string name="english">Inggris</string>
     <string name="spanish">Spanyol</string>
     <string name="french">Prancis</string>
@@ -273,10 +273,10 @@
     <string name="beta">Beta</string>
     <string name="refresh_rate">Refresh rate</string>
     <string name="high_performance_before_enabling">Sebelum mengaktifkan</string>
-    <string name="high_performance_battery_warning">Atur dulu penggunaan baterai ReChord ke Tidak Dibatasi. Refresh rate yang lebih tinggi menggunakan lebih banyak baterai, CPU, dan GPU, serta dapat membuat perangkat Anda menjadi hangat.</string>
+    <string name="high_performance_battery_warning">Atur dulu penggunaan baterai Music+ ke Tidak Dibatasi. Refresh rate yang lebih tinggi menggunakan lebih banyak baterai, CPU, dan GPU, serta dapat membuat perangkat Anda menjadi hangat.</string>
     <string name="open_battery_settings">Buka pengaturan baterai</string>
     <string name="enable_high_performance_title">Aktifkan mode performa tinggi?</string>
-    <string name="enable_high_performance_confirmation">Aktifkan hanya jika penggunaan baterai ReChord diatur ke Tidak Dibatasi. Android tetap dapat membatasi refresh rate saat perangkat panas atau baterai lemah.</string>
+    <string name="enable_high_performance_confirmation">Aktifkan hanya jika penggunaan baterai Music+ diatur ke Tidak Dibatasi. Android tetap dapat membatasi refresh rate saat perangkat panas atau baterai lemah.</string>
     <string name="enable">Aktifkan</string>
     <string name="not_yet">Belum</string>
     <string name="activity">Aktivitas</string>
@@ -313,7 +313,7 @@
     <string name="discord_show_audio_quality_subtitle">Spesifikasi Hi-Res, lossless, dan Dolby di kartu status</string>
     <string name="discord_show_output_device">Tampilkan perangkat output</string>
     <string name="discord_show_output_device_subtitle">USB DAC atau perangkat Bluetooth yang terhubung di kartu</string>
-    <string name="discord_sign_in_footer">Masuk akan membuka halaman login Discord. Tidak ada yang diketik ke ReChord.</string>
+    <string name="discord_sign_in_footer">Masuk akan membuka halaman login Discord. Tidak ada yang diketik ke Music+.</string>
     <string name="discord_token">Token Discord</string>
     <string name="discord_token_description">Tempel token akun Discord Anda. Token ini tetap terenkripsi di perangkat ini dan hanya dikirim ke Discord.</string>
     <string name="discord_token_rejected">Discord menolak token tersebut.</string>
@@ -354,7 +354,7 @@
     <string name="downloads_finished">Unduhan · selesai</string>
     <string name="downloading_progress">Mengunduh · %1$d%%</string>
     <string name="starting">Memulai</string>
-    <string name="saved_to_bitchord_folder">Disimpan ke Music/ReChord</string>
+    <string name="saved_to_bitchord_folder">Disimpan ke Music/Music+</string>
     <string name="nothing_downloading">Tidak ada yang sedang diunduh</string>
     <string name="nothing_to_explore">Belum ada yang bisa dijelajahi saat ini</string>
     <string name="no_youtube_music_results">Tidak ada hasil dari YouTube Music</string>
@@ -465,7 +465,7 @@
     <string name="sleep_timer_custom">Kustom</string>
     <string name="start_sleep_timer">Mulai timer</string>
     <string name="sources_no_lossless">Tidak ada sumber aktif yang dapat menyediakan audio lossless. Tambahkan modul kustom untuk memutar file lossless yang tersedia tanpa transcoding.</string>
-    <string name="sources_order_footer">Jika suatu sumber tidak memiliki trek atau tidak dapat dijangkau, ReChord mencoba sumber berikutnya. Sumber di atas YouTube dapat menggantikan rekamannya saat menghasilkan versi yang lebih baik.</string>
+    <string name="sources_order_footer">Jika suatu sumber tidak memiliki trek atau tidak dapat dijangkau, Music+ mencoba sumber berikutnya. Sumber di atas YouTube dapat menggantikan rekamannya saat menghasilkan versi yang lebih baik.</string>
     <string name="sources_order_header">Sumber, dicoba dalam urutan ini</string>
     <string name="sources_quality_capped">Koneksi ini diatur di bawah Kualitas tinggi, sehingga stream ditranskode agar sesuai dengan batas tersebut. Unduhan tidak terpengaruh.</string>
     <string name="jiosaavn_mismatch_warning">Bisa mencocokkan versi lagu yang salah. Aktifkan dengan risiko sendiri.</string>
@@ -510,7 +510,7 @@
     <string name="biggest_day_note">Hari terbesar Anda adalah %1$s dengan %2$s waktu mendengarkan.</string>
     <string name="close_replay">Tutup Replay</string>
     <string name="couldnt_draw_picture">Tidak dapat membuat gambar</string>
-    <string name="default_replay_holder">Pendengar ReChord</string>
+    <string name="default_replay_holder">Pendengar Music+</string>
     <string name="different_albums">Album yang berbeda</string>
     <string name="genres_pending">Genre akan muncul seiring bertambahnya riwayat mendengarkan Anda</string>
     <string name="hour_am">%1$d AM</string>
@@ -540,7 +540,7 @@
     <string name="replay_artist_end"> terus Anda dengarkan.</string>
     <string name="replay_artist_focus">Satu artis</string>
     <string name="replay_artist_start">Sepanjang bulan ini, </string>
-    <string name="replay_empty_description">Dengarkan sedikit lebih banyak dan ReChord akan mengubah riwayat Anda menjadi Replay.</string>
+    <string name="replay_empty_description">Dengarkan sedikit lebih banyak dan Music+ akan mengubah riwayat Anda menjadi Replay.</string>
     <string name="replay_genre_end"> membentuk selera musik Anda.</string>
     <string name="replay_genre_focus">Genre Anda</string>
     <string name="replay_genre_start">Bersama-sama, </string>
@@ -601,7 +601,7 @@
     <string name="webdav_subtitle">Musik di server kamu</string>
     <string name="webdav_not_configured">Hubungkan server di Sumber</string>
     <string name="webdav_empty">Tidak ada file audio di server WebDAV. Periksa URL di Setelan.</string>
-    <string name="webdav_description">Arahkan ReChord ke folder musik WebDAV — direktori Musik Nextcloud kamu atau server apa pun yang mendukung WebDAV.</string>
+    <string name="webdav_description">Arahkan Music+ ke folder musik WebDAV — direktori Musik Nextcloud kamu atau server apa pun yang mendukung WebDAV.</string>
     <string name="webdav_server_url">URL server</string>
     <string name="webdav_server_url_hint">https://cloud.example.com/remote.php/dav/files/user/Music</string>
     <string name="webdav_disconnect">Putuskan</string>
@@ -618,7 +618,7 @@
     <string name="smb_subtitle">Musik di folder berbagi</string>
     <string name="smb_not_configured">Hubungkan folder berbagi di Sumber</string>
     <string name="smb_empty">Tidak ada file audio di folder berbagi SMB. Periksa server di Sumber.</string>
-    <string name="smb_description">Arahkan ReChord ke folder musik bersama — NAS atau folder berbagi Windows lewat SMB.</string>
+    <string name="smb_description">Arahkan Music+ ke folder musik bersama — NAS atau folder berbagi Windows lewat SMB.</string>
     <string name="smb_server_hint">nas.local or 192.168.1.10:4445</string>
     <string name="smb_share_hint">Nama share, mis. Music</string>
     <string name="smb_folder_hint">Folder (opsional)</string>
@@ -666,11 +666,11 @@
     </plurals>
     <string name="no_local_albums">Belum ada yang termasuk album atau playlist di sini. Unduh album atau playlist lengkap dan akan muncul di sini.</string>
     <string name="no_local_albums_device">Belum ada album. Lagu dikelompokkan menjadi album berdasarkan tag, jadi file tanpa tag album tetap ada di Lagu.</string>
-    <string name="no_tracks_device">Musik tidak ditemukan. Pilih lokasi pencarian lewat Kelola folder di menu, lalu pastikan ReChord bisa membaca musik Anda.</string>
+    <string name="no_tracks_device">Musik tidak ditemukan. Pilih lokasi pencarian lewat Kelola folder di menu, lalu pastikan Music+ bisa membaca musik Anda.</string>
     <string name="local_invert_selection">Balikkan pilihan</string>
     <string name="local_recently_added_note">%1$d lagu terbaru ditambahkan</string>
     <string name="play_your_replay">Putar Replay Anda</string>
-    <string name="counted_on_device_with_bitchord">Dihitung di perangkat ini dengan ReChord</string>
+    <string name="counted_on_device_with_bitchord">Dihitung di perangkat ini dengan Music+</string>
     <string name="this_month">Bulan ini</string>
     <string name="this_year">Tahun ini</string>
     <string name="all_time">Sepanjang waktu</string>
@@ -721,7 +721,7 @@
     <string name="listen_together_code">Kode pesta</string>
     <string name="listen_together_code_footer">Bacakan atau kirimkan. Huruf O dan I tidak dipakai, jadi “o” selalu berarti nol.</string>
     <string name="copy_code">Salin kode</string>
-    <string name="listen_together_share_text">Dengarkan bareng aku di ReChord — kode pesta %1$s</string>
+    <string name="listen_together_share_text">Dengarkan bareng aku di Music+ — kode pesta %1$s</string>
     <string name="listen_together_now_playing">Sedang diputar</string>
     <string name="listen_together_nothing_playing">Belum ada yang diputar</string>
     <string name="listen_together_listening">Mendengarkan · %1$d dari %2$d</string>
@@ -758,7 +758,7 @@
     <string name="listen_together_custom_server_dialog_message">Pesta ini di-host di server eksternal:\n\n%1$s\n\nMau mengganti server pesta dan ikut pesta %2$s?</string>
     <string name="listen_together_custom_server_switch_and_join">Ganti &amp; Ikut</string>
     <string name="listen_together_official_server_dialog_title">Beralih ke server resmi?</string>
-    <string name="listen_together_official_server_dialog_message">Pesta ini di-host di server resmi ReChord.\n\nMau kembali ke server resmi dan ikut pesta %1$s?</string>
+    <string name="listen_together_official_server_dialog_message">Pesta ini di-host di server resmi Music+.\n\nMau kembali ke server resmi dan ikut pesta %1$s?</string>
     <string name="listen_together_switch_failed_stayed_in_party">Gagal ikut pesta: %1$s. Tetap di pesta %2$s.</string>
     <string name="listen_together_switch_failed">Gagal ikut pesta: %1$s.</string>
     <string name="listen_together_ping">%1$d ms</string>
@@ -794,7 +794,7 @@
 
     <string name="add_addon">Tambah addon</string>
 
-    <string name="add_addon_detail">Arahkan ReChord ke server addon yang Anda miliki atau bagikan tautan</string>
+    <string name="add_addon_detail">Arahkan Music+ ke server addon yang Anda miliki atau bagikan tautan</string>
 
     <string name="addon_url_description">Tempel URL addon — direktori utama atau manifest.json.</string>
 
@@ -1018,7 +1018,7 @@
 
     <string name="source_skipped_by_quality">Tidak digunakan pada %1$s · kualitas diatur ke %2$s</string>
 
-    <string name="source_unrecognised">ReChord tidak mengenali tautan tersebut</string>
+    <string name="source_unrecognised">Music+ tidak mengenali tautan tersebut</string>
 
     <string name="start_radio">Mulai radio</string>
 
@@ -1053,7 +1053,7 @@
 
     <string name="auto_login_title">Sign in to YouTube on your phone</string>
 
-    <string name="auto_login_subtitle">Open ReChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">Open Music+ on your phone to sign in</string>
 
     <string name="auto_empty_recents_title">No recent songs</string>
 
@@ -1097,7 +1097,7 @@
     <string name="smart_version_alignment">Penyelarasan audio cerdas</string>
     <string name="smart_version_alignment_subtitle">Menganalisis gelombang audio untuk mencocokkan momen pemutaran yang tepat</string>
 
-    <string name="equalizer_footer">Shapes the sound inside ReChord, before it reaches the system.</string>
+    <string name="equalizer_footer">Shapes the sound inside Music+, before it reaches the system.</string>
 
     <string name="equalizer_dynamic">Dynamic</string>
 
@@ -1151,7 +1151,7 @@
 
     <string name="system_equalizer_subtitle">Your device\'s own panel</string>
 
-    <string name="system_equalizer_footer">Runs after ReChord\'s, on the whole audio session. Using both applies both.</string>
+    <string name="system_equalizer_footer">Runs after Music+\'s, on the whole audio session. Using both applies both.</string>
 
     <string name="eq_preset_flat">Flat</string>
 
@@ -1356,7 +1356,7 @@
     <string name="replay_period_monthly">Bulanan</string>
     <string name="replay_period_yearly">Tahunan</string>
     <string name="replay_period_lifetime">Sepanjang masa</string>
-    <string name="onboarding_title">Jutaan lagu, streaming di ReChord</string>
+    <string name="onboarding_title">Jutaan lagu, streaming di Music+</string>
     <string name="onboarding_name_prompt">Anda ingin dipanggil apa?</string>
     <string name="onboarding_name_hint">Nama Anda</string>
     <string name="onboarding_name_footer">Teman akan melihatnya saat Anda memakai Dengarkan Bersama. Anda bisa mengubahnya nanti di Pengaturan.</string>
@@ -1366,7 +1366,7 @@
     <string name="onboarding_sign_in_google">Masuk dengan Google</string>
     <string name="onboarding_skip_sign_in">Lewati masuk</string>
     <string name="onboarding_back">Kembali</string>
-    <string name="wear_os_section">ReChord untuk Wear OS</string>
+    <string name="wear_os_section">Music+ untuk Wear OS</string>
     <string name="wear_os_page_title">Wear OS</string>
     <string name="wear_os_your_watches">Jam tangan Anda</string>
     <string name="wear_os_value_none">Tidak ada jam tangan</string>
@@ -1376,7 +1376,7 @@
     <string name="wear_os_no_watch">Tidak ada jam tangan yang terhubung</string>
     <string name="wear_os_no_watch_subtitle">Pasangkan dulu jam tangan Wear OS dengan ponsel ini lewat aplikasi pendampingnya.</string>
     <string name="wear_os_checking">Memeriksa…</string>
-    <string name="wear_os_not_installed">ReChord tidak ada di jam tangan ini</string>
+    <string name="wear_os_not_installed">Music+ tidak ada di jam tangan ini</string>
     <string name="wear_os_up_to_date">Terbaru · %1$s</string>
     <string name="wear_os_update_available">Pembaruan tersedia</string>
     <string name="wear_os_unknown">Terpasang · versi tidak dapat diperiksa</string>
@@ -1393,7 +1393,7 @@
     <string name="wear_os_searching">Mencari jam tangan Anda di Wi-Fi…</string>
     <string name="wear_os_found">Jam tangan ditemukan</string>
     <string name="wear_os_pairing">Memasangkan…</string>
-    <string name="wear_os_installing">Memasang ReChord di jam tangan Anda…</string>
+    <string name="wear_os_installing">Memasang Music+ di jam tangan Anda…</string>
     <string name="wear_os_installed">Terpasang. Anda dapat mematikan Debugging nirkabel lagi.</string>
     <string name="wear_os_failed">Gagal (%1$s). Periksa kodenya dan coba lagi.</string>
     <string name="wear_os_unsupported">Memasang di jam tangan memerlukan Android 11 atau lebih baru di ponsel ini.</string>
@@ -1441,8 +1441,8 @@
     <string name="font_footer">Lama mengembalikan huruf yang lebih tebal dan rapat yang dipakai aplikasi sebelum disamakan dengan Apple Music.</string>
     <string name="bit_perfect_output">Output Bit-Perfect</string>
     <string name="bit_perfect_bypassed_footer">Output Bit-Perfect sudah siap, jadi pengaturan yang redup dilewati dan versi Dolby Atmos tidak diminta. Semuanya berfungsi lagi saat DAC dilepas atau mode dimatikan.</string>
-    <string name="bit_perfect_sheet_warning">Mengirim trek ke DAC tanpa perubahan. Equalizer, normalisasi kenyaringan, crossfade, Automix, kecepatan putar, dan volume ReChord dilewati.</string>
-    <string name="bit_perfect_mode_off_subtitle">Audio melewati mixer Android dan efek ReChord.</string>
+    <string name="bit_perfect_sheet_warning">Mengirim trek ke DAC tanpa perubahan. Equalizer, normalisasi kenyaringan, crossfade, Automix, kecepatan putar, dan volume Music+ dilewati.</string>
+    <string name="bit_perfect_mode_off_subtitle">Audio melewati mixer Android dan efek Music+.</string>
     <string name="bit_perfect_mode_usb_android">DAC USB</string>
     <string name="bit_perfect_mode_usb_android_request">Meminta pemutaran Bit-Perfect untuk audio yang didekode jika Android dan DAC mendukung format PCM-nya.</string>
     <string name="bit_perfect_usb_no_profiles">Menggunakan keluaran USB standar Android</string>
@@ -1458,13 +1458,13 @@
     <string name="bit_perfect_mode_dap_exclusive_subtitle">Untuk pemutar musik dengan DAC sendiri. Membuka output headphone atau line secara eksklusif pada rate masing-masing trek. Tidak semua perangkat memberikan mode eksklusif.</string>
     <string name="bit_perfect_requires_android_8_1">Memerlukan Android 8.1 atau lebih baru</string>
     <string name="bit_perfect_mode_usb_direct">DAC USB (driver langsung)</string>
-    <string name="bit_perfect_mode_usb_direct_subtitle">ReChord mengendalikan DAC sendiri, di versi Android apa pun, dan mengatur volumenya di DAC. Meminta izin USB. Bisa jauh lebih keras daripada output normal.</string>
+    <string name="bit_perfect_mode_usb_direct_subtitle">Music+ mengendalikan DAC sendiri, di versi Android apa pun, dan mengatur volumenya di DAC. Meminta izin USB. Bisa jauh lebih keras daripada output normal.</string>
     <string name="dac_volume">Volume DAC</string>
     <string name="dac_volume_subtitle">Diatur di DAC itu sendiri; musik tidak diskalakan</string>
     <string name="usb_allow_fixed_volume">Izinkan DAC tanpa kontrol volume</string>
     <string name="usb_allow_fixed_volume_subtitle">Jika tidak, DAC seperti itu memutar lewat output normal</string>
     <string name="usb_allow_fixed_volume_confirm_title">Putar pada skala penuh?</string>
-    <string name="usb_allow_fixed_volume_confirm_message">ReChord tidak bisa mengatur volume DAC jenis ini, jadi DAC memutar pada skala penuh dan hanya kenopnya sendiri, jika ada, yang mengatur kenyaringan. Ini bisa sangat keras dan berbahaya dengan headphone sensitif.</string>
+    <string name="usb_allow_fixed_volume_confirm_message">Music+ tidak bisa mengatur volume DAC jenis ini, jadi DAC memutar pada skala penuh dan hanya kenopnya sendiri, jika ada, yang mengatur kenyaringan. Ini bisa sangat keras dan berbahaya dengan headphone sensitif.</string>
     <string name="convert_for_limited_dac">Resample di atas batas DAC</string>
     <string name="convert_for_limited_dac_subtitle">USB dan kabel. Hanya meresample jika lagu melebihi laju sampel maksimum DAC Anda.</string>
     <string name="bit_perfect_confirm_title">Aktifkan output Bit-Perfect?</string>
@@ -1475,7 +1475,7 @@
     <string name="bit_perfect_status_waiting">Menunggu trek lossless pada output yang didukung</string>
     <string name="bit_perfect_status_unavailable">Tidak tersedia untuk trek ini (%1$s)</string>
     <string name="automix_overview">Ringkasan Automix</string>
-    <string name="diwali_title">ReChord mengucapkan Selamat Diwali</string>
+    <string name="diwali_title">Music+ mengucapkan Selamat Diwali</string>
     <string name="diwali_subtitle">Semoga festival cahaya ini memenuhi rumah Anda dengan kebahagiaan dan hari-hari Anda dengan musik.</string>
     <string name="diwali_cta">Mari Rayakan</string>
     <string name="usb_volume_software_active">USB langsung · Volume perangkat lunak</string>
@@ -1484,7 +1484,7 @@
     <string name="usb_volume_waiting">Menunggu USB langsung · Sementara memakai volume media Android</string>
     <string name="usb_volume_android">Volume media Android</string>
     <string name="usb_software_volume">Volume perangkat lunak USB</string>
-    <string name="usb_software_volume_subtitle">Gunakan penggeser volume ReChord untuk DAC tanpa kontrol volume perangkat keras</string>
+    <string name="usb_software_volume_subtitle">Gunakan penggeser volume Music+ untuk DAC tanpa kontrol volume perangkat keras</string>
     <string name="usb_volume_fixed_permission">Izinkan volume tetap sebagai cadangan</string>
     <string name="bit_perfect_standard_output">Output audio standar</string>
     <string name="local_album_artists">Artis album</string>
@@ -1539,7 +1539,7 @@
     <string name="lyrics_share_image">Gambar</string>
     <string name="lyrics_share_saving">Menyimpan…</string>
     <string name="lyrics_share_gradient">Gradien</string>
-    <string name="lyrics_share_show_logo">Tampilkan logo ReChord</string>
+    <string name="lyrics_share_show_logo">Tampilkan logo Music+</string>
     <string name="sort_track_number">Nomor trek</string>
     <string name="download_liked_songs">Unduh lagu yang disukai</string>
     <string name="download_liked_songs_subtitle">Mengunduh Musik yang Disukai dan setiap lagu yang kamu sukai mulai sekarang</string>
@@ -1558,7 +1558,7 @@
     <string name="replay_year_open">Buka Replay %1$s Anda</string>
     <string name="replay_year_building">Menyusun tahun Anda…</string>
     <string name="replay_year_opener_start">Tahun</string>
-    <string name="replay_year_opener_end">di ReChord</string>
+    <string name="replay_year_opener_end">di Music+</string>
     <string name="replay_year_opener_detail">Mari lihat kembali apa yang Anda putar.</string>
     <string name="replay_year_minutes_start">Tahun ini Anda mendengarkan selama</string>
     <string name="replay_year_minutes_days_start">Itu setara</string>
@@ -1741,9 +1741,9 @@
     <string name="local_edit_tags_app_only_badge">App-only edit (file is not modified)</string>
     <string name="local_edit_tags_saved">Tags saved</string>
     <string name="local_edit_tags_failed">Could not update the audio file</string>
-    <string name="local_edit_tags_saved_app_only">Saved in ReChord only (file not modified)</string>
+    <string name="local_edit_tags_saved_app_only">Saved in Music+ only (file not modified)</string>
     <string name="local_edit_tags_permission_denied">Permission needed to update this file on storage</string>
-    <string name="local_edit_tags_save_app_only_action">Save in ReChord only</string>
+    <string name="local_edit_tags_save_app_only_action">Save in Music+ only</string>
     <string name="local_edit_tags_grant_all_files_action">Open Settings</string>
     <string name="local_edit_tags_field_title">Title</string>
     <string name="local_edit_tags_field_artist">Artist</string>
@@ -1760,7 +1760,7 @@
     <string name="local_delete_done">Deleted from device</string>
     <string name="local_delete_failed">Could not delete file(s)</string>
     <string name="local_all_files_prompt_title">Allow file management access?</string>
-    <string name="local_all_files_prompt_message">Granting All files access lets ReChord edit tags and delete local audio files directly without a system prompt each time. You can also continue without it and approve each action.</string>
+    <string name="local_all_files_prompt_message">Granting All files access lets Music+ edit tags and delete local audio files directly without a system prompt each time. You can also continue without it and approve each action.</string>
     <string name="local_all_files_open_settings">Open Settings</string>
     <string name="local_all_files_continue_prompt">Ask each time</string>
     <string name="local_tab_hi_res">Hi-Res</string>
@@ -1793,7 +1793,7 @@
     <string name="dac_volume_software">Volume perangkat lunak</string>
     <string name="download_save_to">Simpan ke</string>
     <string name="download_save_to_subtitle">Unduhan yang sudah ada tetap di tempatnya. Paket streaming offline selalu tetap pribadi, dan salinan di beberapa folder menggunakan penyimpanan tambahan.</string>
-    <string name="download_save_mode_music">Music/ReChord</string>
+    <string name="download_save_mode_music">Music/Music+</string>
     <string name="download_save_mode_music_detail">Terlihat oleh pengelola file dan aplikasi musik lain (default)</string>
     <string name="download_save_mode_custom">Pilih folder</string>
     <string name="download_save_mode_custom_detail">Pilih folder mana saja di penyimpanan internal atau kartu SD</string>
@@ -1831,7 +1831,7 @@
     <string name="vinyl_landscape_full_disc">Piringan penuh di lanskap</string>
     <string name="vinyl_landscape_full_disc_subtitle">Tampilkan seluruh piringan hitam di lanskap, bukan gaya potong potret</string>
     <string name="keep_screen_on">Biarkan layar tetap menyala</string>
-    <string name="keep_screen_on_subtitle">Mencegah layar mati saat menggunakan ReChord</string>
+    <string name="keep_screen_on_subtitle">Mencegah layar mati saat menggunakan Music+</string>
     <string name="keep_screen_on_off">Nonaktif</string>
     <string name="keep_screen_on_now_playing">Sedang Diputar</string>
     <string name="keep_screen_on_always">Selalu</string>
@@ -1878,7 +1878,7 @@
     <string name="artwork_source_ytm">YouTube Music</string>
     <string name="artwork_updating_progress">Memperbarui %1$d / %2$d lagu…</string>
     <string name="artwork_updated">Sampul diperbarui</string>
-    <string name="artwork_updated_app_only">Sampul disimpan di ReChord</string>
+    <string name="artwork_updated_app_only">Sampul disimpan di Music+</string>
     <string name="artwork_update_failed">Gagal memperbarui sampul</string>
     <string name="artwork_no_results">Sampul tidak ditemukan</string>
     <string name="artwork_apply">Terapkan</string>
@@ -1899,7 +1899,7 @@
     <string name="discord_artwork_source_apple_music_detail">Cari sampul di Apple Music</string>
     <string name="discord_artwork_source_deezer_detail">Cari sampul di Deezer</string>
     <string name="discord_artwork_source_youtube_music_detail">Cari sampul di YouTube Music</string>
-    <string name="discord_artwork_source_off_detail">Tampilkan ikon ReChord tanpa mencari sampul</string>
+    <string name="discord_artwork_source_off_detail">Tampilkan ikon Music+ tanpa mencari sampul</string>
     <!-- Google Drive backup (DriveBackupScreen) -->
     <string name="drive_backup_title">Cadangan Google Drive</string>
     <string name="drive_backup_unavailable">Cadangan Google Drive memerlukan layanan Google Play, yang tidak ada di perangkat ini.</string>
@@ -1992,7 +1992,7 @@
     <string name="secure_dns_custom_url_label">URL DNS-over-HTTPS</string>
     <string name="secure_dns_custom_url_placeholder">https://example.com/dns-query</string>
     <string name="secure_dns_custom_url_invalid">Masukkan URL https:// yang valid tanpa kredensial</string>
-    <string name="secure_dns_footer">Mengenkripsi pencarian DNS melalui HTTPS di dalam ReChord tanpa mengubah pengaturan sistem. Alamat lokal dan LAN tetap menggunakan DNS sistem.</string>
+    <string name="secure_dns_footer">Mengenkripsi pencarian DNS melalui HTTPS di dalam Music+ tanpa mengubah pengaturan sistem. Alamat lokal dan LAN tetap menggunakan DNS sistem.</string>
     <string name="playlist_cover_upload_refused">YouTube Music tidak dapat memperbarui sampul ini. Akun Anda mungkin perlu diverifikasi.</string>
     <string name="artwork_crop_hint">Seret untuk memposisikan · Cubit untuk memperbesar</string>
     <string name="artwork_reset_crop">Atur ulang potongan</string>
@@ -2057,7 +2057,7 @@
     <string name="jellyfin_subtitle">Musik di server Jellyfin Anda</string>
     <string name="jellyfin_not_configured">Hubungkan server di Sumber</string>
     <string name="jellyfin_empty">Tidak ada file audio ditemukan di server Jellyfin. Periksa server di Sumber.</string>
-    <string name="jellyfin_description">Hubungkan ReChord ke server Jellyfin Anda untuk menelusuri dan memutar file audio asli secara langsung.</string>
+    <string name="jellyfin_description">Hubungkan Music+ ke server Jellyfin Anda untuk menelusuri dan memutar file audio asli secara langsung.</string>
     <string name="jellyfin_server_url_hint">https://jellyfin.example.com</string>
     <string name="jellyfin_disconnect">Putuskan</string>
     <string name="jellyfin_test_failed">Gagal terhubung: %1$s</string>
@@ -2082,8 +2082,8 @@
     <string name="qobuz_app_id_label">App ID</string>
     <string name="qobuz_app_secret_label">App Secret</string>
     <string name="qobuz_vpn_regional_note">Qobuz sign-in is only available in Qobuz-supported countries. If your region isn\'t supported, turn on a VPN to a supported country to sign in once — after signing in, streaming usually works without a VPN.</string>
-    <string name="qobuz_geo_blocked_banner">Qobuz blocked sign-in in your region (this is a Qobuz regional restriction, not a ReChord issue). Connect a VPN to a Qobuz-supported country and retry, or close this page to sign in with an Auth Token.</string>
-    <string name="qobuz_geo_blocked_error">Qobuz isn\'t available in your current region (not a ReChord issue). Turn on a VPN to a Qobuz-supported country to sign in once, or enter your own App ID and Secret under Advanced.</string>
+    <string name="qobuz_geo_blocked_banner">Qobuz blocked sign-in in your region (this is a Qobuz regional restriction, not a Music+ issue). Connect a VPN to a Qobuz-supported country and retry, or close this page to sign in with an Auth Token.</string>
+    <string name="qobuz_geo_blocked_error">Qobuz isn\'t available in your current region (not a Music+ issue). Turn on a VPN to a Qobuz-supported country to sign in once, or enter your own App ID and Secret under Advanced.</string>
     <string name="qobuz_no_subscription_warning">No active Qobuz streaming subscription detected. 30-second previews are skipped automatically.</string>
     <string name="qobuz_priority_note">Qobuz is checked first at maximum quality even when addons are installed, falling back to addons and YouTube when a track isn\'t available.</string>
 

@@ -4,6 +4,8 @@ import android.content.Intent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -219,11 +222,12 @@ internal fun BoxScope.AppTopChromeBar(
                 selectedMoodGenre == null && shell.selectedTab == TAB_HOME
             ) {
                 {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_logo),
-                        contentDescription = "ReChord",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(36.dp),
+                    Image(
+                        painter = painterResource(R.drawable.ic_tv_music_plus_logo),
+                        contentDescription = "Music+",
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(9.dp)),
                     )
                 }
             } else null,

@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -61,6 +62,28 @@ class TvRemoteNotificationService : Service() {
                 },
             )
             isActive = true
+        }
+        serviceScope.launch {
+            var lastKey = ""
+            TvRemoteClient.state.collectLatest { st ->
+                if (!st.connected) {
+                    if (foregroundStarted) stopSelf()
+                    return@collectLatest
+                }
+                val artUrl = st.artworkUrl
+                if (!artUrl.isNullOrBlank() && artUrl != cachedArtUrl) {
+                    cachedArtUrl = artUrl
+                    val bmp = fetchBitmap(artUrl)
+                    if (bmp != null && cachedArtUrl == artUrl) {
+                        cachedArtBitmap = bmp
+                    }
+                }
+                val key = "${st.title}|${st.artist}|${st.isPlaying}|${st.tvSource.id}|${st.durationMs}|${cachedArtUrl.orEmpty()}"
+                if (key != lastKey || !foregroundStarted) {
+                    lastKey = key
+                    publishNotification(st)
+                }
+            }
         }
     }
 

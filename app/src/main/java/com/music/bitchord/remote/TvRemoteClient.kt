@@ -381,7 +381,6 @@ object TvRemoteClient {
             statusMessage = "Connected to TV Music+",
             errorMessage = null,
         )
-        appContext?.let { TvRemoteNotificationService.startOrUpdate(it) }
         return true
     }
 

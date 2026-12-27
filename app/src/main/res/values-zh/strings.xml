@@ -112,10 +112,10 @@
     <string name="dolby_atmos_open_failed">无法打开杜比全景声设置</string>
     <string name="update_available">有可用更新：v%1$s</string>
     <string name="software_update">软件更新</string>
-    <string name="update_available_body">ReChord %1$s 现已可供下载。</string>
-    <string name="update_downloading_body">正在下载 ReChord %1$s…</string>
-    <string name="update_ready_body">ReChord %1$s 已准备好安装。</string>
-    <string name="update_failed_body">无法下载 ReChord %1$s。</string>
+    <string name="update_available_body">Music+ %1$s 现已可供下载。</string>
+    <string name="update_downloading_body">正在下载 Music+ %1$s…</string>
+    <string name="update_ready_body">Music+ %1$s 已准备好安装。</string>
+    <string name="update_failed_body">无法下载 Music+ %1$s。</string>
     <string name="download_now">立即下载</string>
     <string name="install_now">立即安装</string>
     <string name="later">以后再说</string>
@@ -143,7 +143,7 @@
     <string name="widget_previous">上一首</string>
     <string name="widget_artwork">专辑封面</string>
     <string name="widget_nothing_played">尚未播放任何内容</string>
-    <string name="widget_open_bitchord">打开 ReChord</string>
+    <string name="widget_open_bitchord">打开 Music+</string>
     <string name="widget_preview_title">歌曲标题</string>
     <string name="widget_preview_artist">艺人</string>
     <string name="widget_pill_label">正在播放 4×1</string>
@@ -165,7 +165,7 @@
     <string name="reset_listening_stats">重置听歌统计</string>
     <string name="reset_listening_stats_subtitle">清除此设备上保存的所有 Replay 统计数据</string>
     <string name="reset_listening_stats_title">重置听歌统计？</string>
-    <string name="reset_listening_stats_warning">这将永久清除此设备上保存的所有 ReChord Replay 听歌统计与偏好记录。您的歌曲、歌单和设置不受影响。</string>
+    <string name="reset_listening_stats_warning">这将永久清除此设备上保存的所有 Music+ Replay 听歌统计与偏好记录。您的歌曲、歌单和设置不受影响。</string>
     <string name="reset_listening_stats_include_local">同时重置本地音乐播放记录</string>
     <string name="reset_listening_stats_confirm">重置</string>
     <string name="reset_listening_stats_done">听歌统计已重置</string>
@@ -177,7 +177,7 @@
     <string name="cancel_all">取消全部</string>
     <string name="language">语言</string>
     <string name="app_language">应用语言</string>
-    <string name="app_language_description">选择 ReChord 使用的语言。</string>
+    <string name="app_language_description">选择 Music+ 使用的语言。</string>
     <string name="english">英语</string>
     <string name="spanish">西班牙语</string>
     <string name="french">法语</string>
@@ -273,10 +273,10 @@
     <string name="beta">测试版</string>
     <string name="refresh_rate">刷新率</string>
     <string name="high_performance_before_enabling">启用前</string>
-    <string name="high_performance_battery_warning">请先将 ReChord 的电量使用设置为“不受限制”。更高的刷新率会消耗更多电量、CPU 和 GPU 资源，并可能使设备发热。</string>
+    <string name="high_performance_battery_warning">请先将 Music+ 的电量使用设置为“不受限制”。更高的刷新率会消耗更多电量、CPU 和 GPU 资源，并可能使设备发热。</string>
     <string name="open_battery_settings">打开电量设置</string>
     <string name="enable_high_performance_title">要启用高性能模式吗？</string>
-    <string name="enable_high_performance_confirmation">仅当 ReChord 的电量使用设置为“不受限制”时才启用。设备发热或电量不足时，Android 仍可能限制刷新率。</string>
+    <string name="enable_high_performance_confirmation">仅当 Music+ 的电量使用设置为“不受限制”时才启用。设备发热或电量不足时，Android 仍可能限制刷新率。</string>
     <string name="enable">启用</string>
     <string name="not_yet">暂不</string>
     <string name="activity">活动</string>
@@ -313,7 +313,7 @@
     <string name="discord_show_audio_quality_subtitle">在状态卡片上显示 Hi-Res、无损和 Dolby 规格</string>
     <string name="discord_show_output_device">显示输出设备</string>
     <string name="discord_show_output_device_subtitle">在卡片上显示已连接的 USB DAC 或蓝牙设备</string>
-    <string name="discord_sign_in_footer">登录会打开 Discord 的登录页面，你不会在 ReChord 中输入任何内容。</string>
+    <string name="discord_sign_in_footer">登录会打开 Discord 的登录页面，你不会在 Music+ 中输入任何内容。</string>
     <string name="discord_token">Discord 令牌</string>
     <string name="discord_token_description">粘贴你的 Discord 账号令牌。它会在此设备上加密保存，且只会发送给 Discord。</string>
     <string name="discord_token_rejected">Discord 拒绝了该令牌。</string>
@@ -354,7 +354,7 @@
     <string name="downloads_finished">下载 · 已完成</string>
     <string name="downloading_progress">正在下载 · %1$d%%</string>
     <string name="starting">正在开始</string>
-    <string name="saved_to_bitchord_folder">已保存到 Music/ReChord</string>
+    <string name="saved_to_bitchord_folder">已保存到 Music/Music+</string>
     <string name="nothing_downloading">当前没有下载任务</string>
     <string name="nothing_to_explore">目前没有可探索的内容</string>
     <string name="no_youtube_music_results">YouTube Music 没有搜索结果</string>
@@ -465,7 +465,7 @@
     <string name="sleep_timer_custom">自定义</string>
     <string name="start_sleep_timer">开始计时</string>
     <string name="sources_no_lossless">已启用的来源均无法提供无损音频。添加自定义模块即可播放可用的无损文件，而无需转码。</string>
-    <string name="sources_order_footer">如果某个来源没有该曲目或无法访问，ReChord 会尝试下一个来源。排在 YouTube 之前的来源如果返回更好的版本，可以替换其录音。</string>
+    <string name="sources_order_footer">如果某个来源没有该曲目或无法访问，Music+ 会尝试下一个来源。排在 YouTube 之前的来源如果返回更好的版本，可以替换其录音。</string>
     <string name="sources_order_header">来源，按此顺序尝试</string>
     <string name="sources_quality_capped">此连接的设置低于高品质，因此串流会被转码以符合该限制，下载不受影响。</string>
     <string name="jiosaavn_mismatch_warning">可能匹配到歌曲的错误版本。启用风险自负。</string>
@@ -510,7 +510,7 @@
     <string name="biggest_day_note">你收听最多的一天是 %1$s，共收听了 %2$s。</string>
     <string name="close_replay">关闭 Replay</string>
     <string name="couldnt_draw_picture">无法生成图片</string>
-    <string name="default_replay_holder">ReChord 听众</string>
+    <string name="default_replay_holder">Music+ 听众</string>
     <string name="different_albums">不同专辑</string>
     <string name="genres_pending">随着收听记录增多，流派信息会逐渐显示</string>
     <string name="hour_am">上午%1$d点</string>
@@ -540,7 +540,7 @@
     <string name="replay_artist_end">让你一听再听。</string>
     <string name="replay_artist_focus">同一位艺人</string>
     <string name="replay_artist_start">整月里，</string>
-    <string name="replay_empty_description">再多听一会儿，ReChord 就会把你的收听记录变成一份 Replay。</string>
+    <string name="replay_empty_description">再多听一会儿，Music+ 就会把你的收听记录变成一份 Replay。</string>
     <string name="replay_genre_end">塑造了你的听感。</string>
     <string name="replay_genre_focus">你的流派</string>
     <string name="replay_genre_start">总的来说，</string>
@@ -601,7 +601,7 @@
     <string name="webdav_subtitle">你服务器上的音乐</string>
     <string name="webdav_not_configured">请在“来源”中连接服务器</string>
     <string name="webdav_empty">WebDAV 服务器上没有找到音频文件。请在设置中检查 URL。</string>
-    <string name="webdav_description">将 ReChord 指向一个 WebDAV 音乐文件夹 — 你的 Nextcloud 音乐目录或任何支持 WebDAV 的服务器。</string>
+    <string name="webdav_description">将 Music+ 指向一个 WebDAV 音乐文件夹 — 你的 Nextcloud 音乐目录或任何支持 WebDAV 的服务器。</string>
     <string name="webdav_server_url">服务器 URL</string>
     <string name="webdav_server_url_hint">https://cloud.example.com/remote.php/dav/files/user/Music</string>
     <string name="webdav_disconnect">断开连接</string>
@@ -618,7 +618,7 @@
     <string name="smb_subtitle">共享文件夹中的音乐</string>
     <string name="smb_not_configured">请在“来源”中连接共享</string>
     <string name="smb_empty">SMB 共享中没有找到音频文件。请在“来源”中检查服务器。</string>
-    <string name="smb_description">将 ReChord 指向一个共享音乐文件夹 — 支持 SMB 的 NAS 或 Windows 共享。</string>
+    <string name="smb_description">将 Music+ 指向一个共享音乐文件夹 — 支持 SMB 的 NAS 或 Windows 共享。</string>
     <string name="smb_server_hint">nas.local or 192.168.1.10:4445</string>
     <string name="smb_share_hint">共享名称，例如 Music</string>
     <string name="smb_folder_hint">文件夹（可选）</string>
@@ -666,11 +666,11 @@
     </plurals>
     <string name="no_local_albums">这里还没有任何属于专辑或播放列表的内容。下载完整的专辑或播放列表后，它们会显示在这里。</string>
     <string name="no_local_albums_device">还没有专辑。歌曲会根据标签归入专辑，没有专辑标签的文件会保留在歌曲中。</string>
-    <string name="no_tracks_device">未找到音乐。请在菜单中的管理文件夹里选择搜索位置，并确认 ReChord 可以读取你的音乐。</string>
+    <string name="no_tracks_device">未找到音乐。请在菜单中的管理文件夹里选择搜索位置，并确认 Music+ 可以读取你的音乐。</string>
     <string name="local_invert_selection">反向选择</string>
     <string name="local_recently_added_note">最近添加的 %1$d 首歌曲</string>
     <string name="play_your_replay">播放你的 Replay</string>
-    <string name="counted_on_device_with_bitchord">由 ReChord 在此设备上统计</string>
+    <string name="counted_on_device_with_bitchord">由 Music+ 在此设备上统计</string>
     <string name="this_month">本月</string>
     <string name="this_year">今年</string>
     <string name="all_time">全部时间</string>
@@ -721,7 +721,7 @@
     <string name="listen_together_code">派对代码</string>
     <string name="listen_together_code_footer">读出来或发出去。字母 O 和 I 不会用到，所以“欧”永远是零。</string>
     <string name="copy_code">复制代码</string>
-    <string name="listen_together_share_text">在 ReChord 上和我一起听 — 派对代码 %1$s</string>
+    <string name="listen_together_share_text">在 Music+ 上和我一起听 — 派对代码 %1$s</string>
     <string name="listen_together_now_playing">正在播放</string>
     <string name="listen_together_nothing_playing">还没有播放任何内容</string>
     <string name="listen_together_listening">正在收听 · %1$d / %2$d</string>
@@ -758,7 +758,7 @@
     <string name="listen_together_custom_server_dialog_message">此派对托管在外部服务器上：\n\n%1$s\n\n要切换派对服务器并加入派对 %2$s 吗？</string>
     <string name="listen_together_custom_server_switch_and_join">切换并加入</string>
     <string name="listen_together_official_server_dialog_title">切换到官方服务器？</string>
-    <string name="listen_together_official_server_dialog_message">此派对托管在 ReChord 官方服务器上。\n\n要切换回官方服务器并加入派对 %1$s 吗？</string>
+    <string name="listen_together_official_server_dialog_message">此派对托管在 Music+ 官方服务器上。\n\n要切换回官方服务器并加入派对 %1$s 吗？</string>
     <string name="listen_together_switch_failed_stayed_in_party">无法加入派对：%1$s。仍留在派对 %2$s 中。</string>
     <string name="listen_together_switch_failed">无法加入派对：%1$s。</string>
     <string name="listen_together_ping">%1$d ms</string>
@@ -794,9 +794,9 @@
 
     <string name="add_addon">添加插件</string>
 
-    <string name="add_addon_detail">将 ReChord 指向你自建或获取链接的插件服务器</string>
+    <string name="add_addon_detail">将 Music+ 指向你自建或获取链接的插件服务器</string>
 
-    <string name="addon_url_description">粘贴插件网址 — 根目录或 manifest.json 均可。ReChord 会读取其搜索和流式播放内容，并通过标准 HTTP 请求曲目。</string>
+    <string name="addon_url_description">粘贴插件网址 — 根目录或 manifest.json 均可。Music+ 会读取其搜索和流式播放内容，并通过标准 HTTP 请求曲目。</string>
 
 
     <string name="automix_mode_balanced">均衡</string>
@@ -1018,7 +1018,7 @@
 
     <string name="source_skipped_by_quality">未在 %1$s 上使用 · 音质已设为 %2$s</string>
 
-    <string name="source_unrecognised">ReChord 无法识别该链接</string>
+    <string name="source_unrecognised">Music+ 无法识别该链接</string>
 
     <string name="start_radio">开启电台</string>
 
@@ -1053,7 +1053,7 @@
 
     <string name="auto_login_title">Sign in to YouTube on your phone</string>
 
-    <string name="auto_login_subtitle">Open ReChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">Open Music+ on your phone to sign in</string>
 
     <string name="auto_empty_recents_title">No recent songs</string>
 
@@ -1097,7 +1097,7 @@
     <string name="smart_version_alignment">智能音频对齐</string>
     <string name="smart_version_alignment_subtitle">分析音频波形，精确匹配对应的播放时刻</string>
 
-    <string name="equalizer_footer">Shapes the sound inside ReChord， before it reaches the system.</string>
+    <string name="equalizer_footer">Shapes the sound inside Music+， before it reaches the system.</string>
 
     <string name="equalizer_dynamic">Dynamic</string>
 
@@ -1151,7 +1151,7 @@
 
     <string name="system_equalizer_subtitle">Your device\'s own panel</string>
 
-    <string name="system_equalizer_footer">Runs after ReChord\'s， on the whole audio session. Using both applies both.</string>
+    <string name="system_equalizer_footer">Runs after Music+\'s， on the whole audio session. Using both applies both.</string>
 
     <string name="eq_preset_flat">Flat</string>
 
@@ -1350,7 +1350,7 @@
     <string name="replay_period_monthly">每月</string>
     <string name="replay_period_yearly">每年</string>
     <string name="replay_period_lifetime">全部</string>
-    <string name="onboarding_title">数百万首歌曲，在 ReChord 上畅听</string>
+    <string name="onboarding_title">数百万首歌曲，在 Music+ 上畅听</string>
     <string name="onboarding_name_prompt">我们该怎么称呼你？</string>
     <string name="onboarding_name_hint">你的名字</string>
     <string name="onboarding_name_footer">使用“一起听”时，好友会看到这个名字。你可以稍后在“设置”中修改。</string>
@@ -1360,7 +1360,7 @@
     <string name="onboarding_sign_in_google">使用 Google 登录</string>
     <string name="onboarding_skip_sign_in">跳过登录</string>
     <string name="onboarding_back">返回</string>
-    <string name="wear_os_section">适用于 Wear OS 的 ReChord</string>
+    <string name="wear_os_section">适用于 Wear OS 的 Music+</string>
     <string name="wear_os_page_title">Wear OS</string>
     <string name="wear_os_your_watches">你的手表</string>
     <string name="wear_os_value_none">没有手表</string>
@@ -1370,7 +1370,7 @@
     <string name="wear_os_no_watch">未连接手表</string>
     <string name="wear_os_no_watch_subtitle">请先在 Wear OS 手表的配套应用中将其与这部手机配对。</string>
     <string name="wear_os_checking">正在检查…</string>
-    <string name="wear_os_not_installed">这块手表上没有 ReChord</string>
+    <string name="wear_os_not_installed">这块手表上没有 Music+</string>
     <string name="wear_os_up_to_date">已是最新 · %1$s</string>
     <string name="wear_os_update_available">有可用更新</string>
     <string name="wear_os_unknown">已安装 · 无法检查版本</string>
@@ -1387,7 +1387,7 @@
     <string name="wear_os_searching">正在 Wi-Fi 上查找你的手表…</string>
     <string name="wear_os_found">已找到你的手表</string>
     <string name="wear_os_pairing">正在配对…</string>
-    <string name="wear_os_installing">正在将 ReChord 安装到你的手表…</string>
+    <string name="wear_os_installing">正在将 Music+ 安装到你的手表…</string>
     <string name="wear_os_installed">已安装。你可以再次关闭无线调试。</string>
     <string name="wear_os_failed">未成功（%1$s）。请检查代码后重试。</string>
     <string name="wear_os_unsupported">安装到手表需要这部手机运行 Android 11 或更高版本。</string>
@@ -1441,8 +1441,8 @@
     <string name="font_footer">旧版会恢复应用在匹配 Apple Music 之前使用的更粗、更紧凑的字体。</string>
     <string name="bit_perfect_output">比特完美输出</string>
     <string name="bit_perfect_bypassed_footer">比特完美输出已就绪，因此变灰的设置会被绕过，也不会请求 Dolby Atmos 版本。断开 DAC 或关闭此模式后，它们会恢复工作。</string>
-    <string name="bit_perfect_sheet_warning">将曲目原样发送到 DAC。均衡器、响度标准化、交叉淡入淡出、Automix、播放速度和 ReChord 的音量都会被绕过。</string>
-    <string name="bit_perfect_mode_off_subtitle">音频经过 Android 的混音器和 ReChord 的音效。</string>
+    <string name="bit_perfect_sheet_warning">将曲目原样发送到 DAC。均衡器、响度标准化、交叉淡入淡出、Automix、播放速度和 Music+ 的音量都会被绕过。</string>
+    <string name="bit_perfect_mode_off_subtitle">音频经过 Android 的混音器和 Music+ 的音效。</string>
     <string name="bit_perfect_mode_usb_android">USB DAC</string>
     <string name="bit_perfect_mode_usb_android_request">当 Android 和 DAC 支持解码后的 PCM 格式时，请求位完美播放。</string>
     <string name="bit_perfect_usb_no_profiles">正在使用标准 Android USB 输出</string>
@@ -1458,13 +1458,13 @@
     <string name="bit_perfect_mode_dap_exclusive_subtitle">适用于自带 DAC 的音乐播放器。按每首曲目自身的采样率独占打开耳机或线路输出。并非所有设备都允许独占模式。</string>
     <string name="bit_perfect_requires_android_8_1">需要 Android 8.1 或更高版本</string>
     <string name="bit_perfect_mode_usb_direct">USB DAC（直接驱动）</string>
-    <string name="bit_perfect_mode_usb_direct_subtitle">ReChord 可在任何 Android 版本上直接驱动 DAC，并在 DAC 上设置音量。需要 USB 权限。声音可能比普通输出大得多。</string>
+    <string name="bit_perfect_mode_usb_direct_subtitle">Music+ 可在任何 Android 版本上直接驱动 DAC，并在 DAC 上设置音量。需要 USB 权限。声音可能比普通输出大得多。</string>
     <string name="dac_volume">DAC 音量</string>
     <string name="dac_volume_subtitle">在 DAC 本身上设置；音乐数据不会被缩放</string>
     <string name="usb_allow_fixed_volume">允许无音量控制的 DAC</string>
     <string name="usb_allow_fixed_volume_subtitle">否则此类 DAC 将通过普通输出播放</string>
     <string name="usb_allow_fixed_volume_confirm_title">以满刻度播放？</string>
-    <string name="usb_allow_fixed_volume_confirm_message">ReChord 无法设置此类 DAC 的音量，因此它会以满刻度播放，只有 DAC 自身的旋钮（如果有）才能控制响度。使用灵敏的耳机时，声音可能大到危险。</string>
+    <string name="usb_allow_fixed_volume_confirm_message">Music+ 无法设置此类 DAC 的音量，因此它会以满刻度播放，只有 DAC 自身的旋钮（如果有）才能控制响度。使用灵敏的耳机时，声音可能大到危险。</string>
     <string name="convert_for_limited_dac">超出 DAC 上限时重采样</string>
     <string name="convert_for_limited_dac_subtitle">USB 与有线。仅当曲目超过 DAC 最高采样率时重采样。</string>
     <string name="bit_perfect_confirm_title">开启比特完美输出？</string>
@@ -1475,7 +1475,7 @@
     <string name="bit_perfect_status_waiting">正在等待受支持输出上的无损曲目</string>
     <string name="bit_perfect_status_unavailable">此曲目不可用（%1$s）</string>
     <string name="automix_overview">Automix 概览</string>
-    <string name="diwali_title">ReChord 祝你排灯节快乐</string>
+    <string name="diwali_title">Music+ 祝你排灯节快乐</string>
     <string name="diwali_subtitle">愿这场灯光节日让你的家充满欢乐，让你的每一天充满音乐。</string>
     <string name="diwali_cta">一起庆祝</string>
     <string name="usb_volume_software_active">直连 USB · 软件音量</string>
@@ -1484,7 +1484,7 @@
     <string name="usb_volume_waiting">等待直连 USB · 回退时使用 Android 媒体音量</string>
     <string name="usb_volume_android">Android 媒体音量</string>
     <string name="usb_software_volume">USB 软件音量</string>
-    <string name="usb_software_volume_subtitle">为没有硬件音量控制的 DAC 使用 ReChord 音量滑块</string>
+    <string name="usb_software_volume_subtitle">为没有硬件音量控制的 DAC 使用 Music+ 音量滑块</string>
     <string name="usb_volume_fixed_permission">允许回退到固定音量</string>
     <string name="bit_perfect_standard_output">标准音频输出</string>
     <string name="local_album_artists">专辑艺术家</string>
@@ -1539,7 +1539,7 @@
     <string name="lyrics_share_image">图片</string>
     <string name="lyrics_share_saving">正在保存…</string>
     <string name="lyrics_share_gradient">渐变</string>
-    <string name="lyrics_share_show_logo">显示 ReChord 标志</string>
+    <string name="lyrics_share_show_logo">显示 Music+ 标志</string>
     <string name="sort_track_number">曲目编号</string>
     <string name="download_liked_songs">下载喜欢的歌曲</string>
     <string name="download_liked_songs_subtitle">下载你喜欢的音乐，以及今后你喜欢的每首歌曲</string>
@@ -1558,7 +1558,7 @@
     <string name="replay_year_open">打开你的 %1$s 年度回顾</string>
     <string name="replay_year_building">正在生成你的年度回顾…</string>
     <string name="replay_year_opener_start">你的</string>
-    <string name="replay_year_opener_end">ReChord 年度记忆</string>
+    <string name="replay_year_opener_end">Music+ 年度记忆</string>
     <string name="replay_year_opener_detail">一起回顾这一年你听过的音乐。</string>
     <string name="replay_year_minutes_start">这一年你一共聆听了</string>
     <string name="replay_year_minutes_days_start">相当于</string>
@@ -1640,7 +1640,7 @@
     <string name="local_folder_permission_expired">文件夹权限已失效 — 请重新选择</string>
     <string name="local_clear_library">清空音乐库</string>
     <string name="local_clear_library_confirm_title">清空本地音乐库？</string>
-    <string name="local_clear_library_confirm_message">仅清除 ReChord 的本地索引和缩略图缓存，不会删除您的音频文件。</string>
+    <string name="local_clear_library_confirm_message">仅清除 Music+ 的本地索引和缩略图缓存，不会删除您的音频文件。</string>
     <string name="local_legacy_scan_title">传统存储与外接硬盘扫描</string>
     <string name="local_legacy_scan_auto">自动</string>
     <string name="local_legacy_scan_enabled">始终开启</string>
@@ -1741,9 +1741,9 @@
     <string name="local_edit_tags_app_only_badge">App-only edit (file is not modified)</string>
     <string name="local_edit_tags_saved">Tags saved</string>
     <string name="local_edit_tags_failed">Could not update the audio file</string>
-    <string name="local_edit_tags_saved_app_only">Saved in ReChord only (file not modified)</string>
+    <string name="local_edit_tags_saved_app_only">Saved in Music+ only (file not modified)</string>
     <string name="local_edit_tags_permission_denied">Permission needed to update this file on storage</string>
-    <string name="local_edit_tags_save_app_only_action">Save in ReChord only</string>
+    <string name="local_edit_tags_save_app_only_action">Save in Music+ only</string>
     <string name="local_edit_tags_grant_all_files_action">Open Settings</string>
     <string name="local_edit_tags_field_title">Title</string>
     <string name="local_edit_tags_field_artist">Artist</string>
@@ -1760,7 +1760,7 @@
     <string name="local_delete_done">Deleted from device</string>
     <string name="local_delete_failed">Could not delete file(s)</string>
     <string name="local_all_files_prompt_title">Allow file management access?</string>
-    <string name="local_all_files_prompt_message">Granting All files access lets ReChord edit tags and delete local audio files directly without a system prompt each time. You can also continue without it and approve each action.</string>
+    <string name="local_all_files_prompt_message">Granting All files access lets Music+ edit tags and delete local audio files directly without a system prompt each time. You can also continue without it and approve each action.</string>
     <string name="local_all_files_open_settings">Open Settings</string>
     <string name="local_all_files_continue_prompt">Ask each time</string>
     <string name="local_tab_hi_res">Hi-Res</string>
@@ -1793,7 +1793,7 @@
     <string name="dac_volume_software">软件音量</string>
     <string name="download_save_to">保存到</string>
     <string name="download_save_to_subtitle">现有下载将保留在原位置。离线流媒体包始终保持私密，在多个文件夹中保留副本会占用额外存储空间。</string>
-    <string name="download_save_mode_music">Music/ReChord</string>
+    <string name="download_save_mode_music">Music/Music+</string>
     <string name="download_save_mode_music_detail">对文件管理器和其他音乐应用可见（默认）</string>
     <string name="download_save_mode_custom">选择文件夹</string>
     <string name="download_save_mode_custom_detail">选择内部存储或 SD 卡上的任意文件夹</string>
@@ -1831,7 +1831,7 @@
     <string name="vinyl_landscape_full_disc">横向显示完整唱片</string>
     <string name="vinyl_landscape_full_disc_subtitle">在横向模式下显示整张唱片，而非竖向裁切样式</string>
     <string name="keep_screen_on">保持屏幕常亮</string>
-    <string name="keep_screen_on_subtitle">使用 ReChord 时防止屏幕自动休眠</string>
+    <string name="keep_screen_on_subtitle">使用 Music+ 时防止屏幕自动休眠</string>
     <string name="keep_screen_on_off">关闭</string>
     <string name="keep_screen_on_now_playing">正在播放</string>
     <string name="keep_screen_on_always">始终</string>
@@ -1878,7 +1878,7 @@
     <string name="artwork_source_ytm">YouTube Music</string>
     <string name="artwork_updating_progress">正在更新 %1$d / %2$d 首歌曲…</string>
     <string name="artwork_updated">封面已更新</string>
-    <string name="artwork_updated_app_only">封面已保存在 ReChord</string>
+    <string name="artwork_updated_app_only">封面已保存在 Music+</string>
     <string name="artwork_update_failed">无法更新封面</string>
     <string name="artwork_no_results">未找到封面</string>
     <string name="artwork_apply">应用</string>
@@ -1899,7 +1899,7 @@
     <string name="discord_artwork_source_apple_music_detail">在 Apple Music 中查找封面</string>
     <string name="discord_artwork_source_deezer_detail">在 Deezer 中查找封面</string>
     <string name="discord_artwork_source_youtube_music_detail">在 YouTube Music 中查找封面</string>
-    <string name="discord_artwork_source_off_detail">不查找封面，改为显示 ReChord 图标</string>
+    <string name="discord_artwork_source_off_detail">不查找封面，改为显示 Music+ 图标</string>
     <!-- Google Drive backup (DriveBackupScreen) -->
     <string name="drive_backup_title">Google 云端硬盘备份</string>
     <string name="drive_backup_unavailable">Google 云端硬盘备份需要 Google Play 服务，但此设备没有。</string>
@@ -1992,7 +1992,7 @@
     <string name="secure_dns_custom_url_label">DNS-over-HTTPS URL</string>
     <string name="secure_dns_custom_url_placeholder">https://example.com/dns-query</string>
     <string name="secure_dns_custom_url_invalid">请输入不含凭据的有效 https:// URL</string>
-    <string name="secure_dns_footer">在 ReChord 内通过 HTTPS 加密 DNS 查询，无需更改系统设置。本地和局域网地址将继续使用系统 DNS。</string>
+    <string name="secure_dns_footer">在 Music+ 内通过 HTTPS 加密 DNS 查询，无需更改系统设置。本地和局域网地址将继续使用系统 DNS。</string>
     <string name="playlist_cover_upload_refused">YouTube Music 无法更新此封面。您的帐户可能需要验证。</string>
     <string name="artwork_crop_hint">拖动以调整位置 · 双指缩放</string>
     <string name="artwork_reset_crop">重置裁剪</string>
@@ -2057,7 +2057,7 @@
     <string name="jellyfin_subtitle">Jellyfin 服务器上的音乐</string>
     <string name="jellyfin_not_configured">在“来源”中连接服务器</string>
     <string name="jellyfin_empty">在 Jellyfin 服务器上找不到音频文件。请在“来源”中检查服务器设置。</string>
-    <string name="jellyfin_description">将 ReChord 连接到 Jellyfin 服务器，直接浏览并串流播放原始音频文件。</string>
+    <string name="jellyfin_description">将 Music+ 连接到 Jellyfin 服务器，直接浏览并串流播放原始音频文件。</string>
     <string name="jellyfin_server_url_hint">https://jellyfin.example.com</string>
     <string name="jellyfin_disconnect">断开连接</string>
     <string name="jellyfin_test_failed">无法连接：%1$s</string>
@@ -2082,8 +2082,8 @@
     <string name="qobuz_app_id_label">App ID</string>
     <string name="qobuz_app_secret_label">App Secret</string>
     <string name="qobuz_vpn_regional_note">Qobuz sign-in is only available in Qobuz-supported countries. If your region isn\'t supported, turn on a VPN to a supported country to sign in once — after signing in, streaming usually works without a VPN.</string>
-    <string name="qobuz_geo_blocked_banner">Qobuz blocked sign-in in your region (this is a Qobuz regional restriction, not a ReChord issue). Connect a VPN to a Qobuz-supported country and retry, or close this page to sign in with an Auth Token.</string>
-    <string name="qobuz_geo_blocked_error">Qobuz isn\'t available in your current region (not a ReChord issue). Turn on a VPN to a Qobuz-supported country to sign in once, or enter your own App ID and Secret under Advanced.</string>
+    <string name="qobuz_geo_blocked_banner">Qobuz blocked sign-in in your region (this is a Qobuz regional restriction, not a Music+ issue). Connect a VPN to a Qobuz-supported country and retry, or close this page to sign in with an Auth Token.</string>
+    <string name="qobuz_geo_blocked_error">Qobuz isn\'t available in your current region (not a Music+ issue). Turn on a VPN to a Qobuz-supported country to sign in once, or enter your own App ID and Secret under Advanced.</string>
     <string name="qobuz_no_subscription_warning">No active Qobuz streaming subscription detected. 30-second previews are skipped automatically.</string>
     <string name="qobuz_priority_note">Qobuz is checked first at maximum quality even when addons are installed, falling back to addons and YouTube when a track isn\'t available.</string>
 

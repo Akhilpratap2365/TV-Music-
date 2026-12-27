@@ -169,7 +169,7 @@
     <string name="subscriptions">Subscriptions</string>
     <string name="your_replay">Replay ของคุณ</string>
     <string name="your_listening_experience">ประสบการณ์การฟังของคุณ</string>
-    <string name="default_replay_holder">ผู้ฟัง ReChord</string>
+    <string name="default_replay_holder">ผู้ฟัง Music+</string>
     <string name="member_since">สมาชิกตั้งแต่</string>
     <string name="import_spotify">นำเข้าจาก Spotify</string>
     <string name="import_spotify_subtitle">จากลิงก์เพลย์ลิสต์</string>
@@ -194,7 +194,7 @@
     <string name="video_mode">โหมดวิดีโอ</string>
     <string name="video_searching">กำลังค้นหามิวสิกวิดีโอ…</string>
     <string name="video_missing">ไม่มีมิวสิกวิดีโอ</string>
-    <string name="lyrics_style_default">ค่าเริ่มต้นของ ReChord</string>
+    <string name="lyrics_style_default">ค่าเริ่มต้นของ Music+</string>
     <string name="lyrics_style_motion">ลอยขึ้นและเรืองแสง</string>
     <string name="lyrics_style_wave">ไฮไลต์ระยิบระยับ</string>
     <string name="lyrics_style_lift">ยกคำขึ้น</string>

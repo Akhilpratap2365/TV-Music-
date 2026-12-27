@@ -81,7 +81,7 @@
         android:allowBackup="false"
         android:appCategory="audio"
         android:banner="@drawable/tv_banner"
-        android:usesCleartextTraffic="false"
+        android:usesCleartextTraffic="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"

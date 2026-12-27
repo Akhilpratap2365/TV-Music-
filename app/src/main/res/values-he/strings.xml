@@ -123,10 +123,10 @@
     <string name="dolby_atmos_open_failed">לא ניתן לפתוח את הגדרות Dolby Atmos</string>
     <string name="update_available">עדכון זמין: גרסה %1$s</string>
     <string name="software_update">עדכון תוכנה</string>
-    <string name="update_available_body">ReChord %1$s זמין להורדה.</string>
-    <string name="update_downloading_body">מוריד את ReChord %1$s…</string>
-    <string name="update_ready_body">ReChord %1$s מוכן להתקנה.</string>
-    <string name="update_failed_body">לא ניתן היה להוריד את ReChord %1$s.</string>
+    <string name="update_available_body">Music+ %1$s זמין להורדה.</string>
+    <string name="update_downloading_body">מוריד את Music+ %1$s…</string>
+    <string name="update_ready_body">Music+ %1$s מוכן להתקנה.</string>
+    <string name="update_failed_body">לא ניתן היה להוריד את Music+ %1$s.</string>
     <string name="download_now">הורדה עכשיו</string>
     <string name="install_now">התקנה עכשיו</string>
     <string name="later">מאוחר יותר</string>
@@ -154,7 +154,7 @@
     <string name="widget_previous">הקודם</string>
     <string name="widget_artwork">עטיפת אלבום</string>
     <string name="widget_nothing_played">עדיין לא הושמע דבר</string>
-    <string name="widget_open_bitchord">פתיחת ReChord</string>
+    <string name="widget_open_bitchord">פתיחת Music+</string>
     <string name="widget_preview_title">שם השיר</string>
     <string name="widget_preview_artist">אמן</string>
     <string name="widget_pill_label">מתנגן כעת 4×1</string>
@@ -176,7 +176,7 @@
     <string name="reset_listening_stats">איפוס סטטיסטיקות האזנה</string>
     <string name="reset_listening_stats_subtitle">מוחק את כל סטטיסטיקות ה-Replay השמורות במכשיר זה</string>
     <string name="reset_listening_stats_title">לאפס את סטטיסטיקות ההאזנה?</string>
-    <string name="reset_listening_stats_warning">פעולה זו מוחקת לצמיתות את כל סטטיסטיקות ההאזנה של ReChord Replay השמורות במכשיר זה. השירים, הפלייליסטים וההגדרות שלך לא ייפגעו.</string>
+    <string name="reset_listening_stats_warning">פעולה זו מוחקת לצמיתות את כל סטטיסטיקות ההאזנה של Music+ Replay השמורות במכשיר זה. השירים, הפלייליסטים וההגדרות שלך לא ייפגעו.</string>
     <string name="reset_listening_stats_include_local">אפס גם את היסטוריית ההשמעה של מוזיקה מקומית</string>
     <string name="reset_listening_stats_confirm">איפוס</string>
     <string name="reset_listening_stats_done">סטטיסטיקות ההאזנה אופסו</string>
@@ -188,7 +188,7 @@
     <string name="cancel_all">ביטול הכול</string>
     <string name="language">שפה</string>
     <string name="app_language">שפת האפליקציה</string>
-    <string name="app_language_description">בחירת השפה שבה ישתמש ReChord.</string>
+    <string name="app_language_description">בחירת השפה שבה ישתמש Music+.</string>
     <string name="english">אנגלית</string>
     <string name="spanish">ספרדית</string>
     <string name="french">צרפתית</string>
@@ -283,10 +283,10 @@
     <string name="beta">בטא</string>
     <string name="refresh_rate">קצב רענון</string>
     <string name="high_performance_before_enabling">לפני ההפעלה</string>
-    <string name="high_performance_battery_warning">תחילה הגדר את השימוש בסוללה של ReChord ללא הגבלה. קצבי רענון גבוהים צורכים יותר סוללה, מעבד ומאיץ גרפי, ועשויים לחמם את המכשיר.</string>
+    <string name="high_performance_battery_warning">תחילה הגדר את השימוש בסוללה של Music+ ללא הגבלה. קצבי רענון גבוהים צורכים יותר סוללה, מעבד ומאיץ גרפי, ועשויים לחמם את המכשיר.</string>
     <string name="open_battery_settings">פתח הגדרות סוללה</string>
     <string name="enable_high_performance_title">להפעיל מצב ביצועים גבוהים?</string>
-    <string name="enable_high_performance_confirmation">הפעל רק אם השימוש בסוללה של ReChord מוגדר ללא הגבלה. אנדרואיד עדיין יכולה להגביל את קצב הרענון כשהמכשיר חם או כשהסוללה חלשה.</string>
+    <string name="enable_high_performance_confirmation">הפעל רק אם השימוש בסוללה של Music+ מוגדר ללא הגבלה. אנדרואיד עדיין יכולה להגביל את קצב הרענון כשהמכשיר חם או כשהסוללה חלשה.</string>
     <string name="enable">הפעל</string>
     <string name="not_yet">עדיין לא</string>
     <string name="activity">פעילות</string>
@@ -323,7 +323,7 @@
     <string name="discord_show_audio_quality_subtitle">מפרטי Hi-Res, Lossless ו-Dolby בכרטיס הנוכחות</string>
     <string name="discord_show_output_device">הצג התקן פלט</string>
     <string name="discord_show_output_device_subtitle">התקן USB DAC או Bluetooth מחובר בכרטיס</string>
-    <string name="discord_sign_in_footer">הכניסה פותחת את עמוד ההתחברות של דיסקורד. שום דבר אינו מוקלד ב-ReChord.</string>
+    <string name="discord_sign_in_footer">הכניסה פותחת את עמוד ההתחברות של דיסקורד. שום דבר אינו מוקלד ב-Music+.</string>
     <string name="discord_token">אסימון דיסקורד</string>
     <string name="discord_token_description">הדבק את אסימון החשבון שלך בדיסקורד. הוא נשאר מוצפן על המכשיר הזה ונשלח רק לדיסקורד.</string>
     <string name="discord_token_rejected">דיסקורד דחתה את האסימון הזה.</string>
@@ -364,7 +364,7 @@
     <string name="downloads_finished">הורדות · הסתיימו</string>
     <string name="downloading_progress">מוריד · %1$d%%</string>
     <string name="starting">מתחיל</string>
-    <string name="saved_to_bitchord_folder">נשמר ב-Music/ReChord</string>
+    <string name="saved_to_bitchord_folder">נשמר ב-Music/Music+</string>
     <string name="nothing_downloading">שום דבר לא יורד</string>
     <string name="nothing_to_explore">אין מה לחקור כרגע</string>
     <string name="no_youtube_music_results">אין תוצאות מ-YouTube Music</string>
@@ -448,7 +448,7 @@
     <string name="sleep_timer_custom">מותאם אישית</string>
     <string name="start_sleep_timer">הפעל טיימר</string>
     <string name="sources_no_lossless">שום מקור מופעל אינו יכול לספק שמע ללא אובדן נתונים. הוסף מודול מותאם אישית כדי להפעיל קבצים זמינים ללא אובדן נתונים ללא המרה.</string>
-    <string name="sources_order_footer">אם למקור אין רצועה, ReChord מנסה את הבא. מקורות מעל YouTube יכולים להחליפו כשהם מוצאים גרסה טובה יותר.</string>
+    <string name="sources_order_footer">אם למקור אין רצועה, Music+ מנסה את הבא. מקורות מעל YouTube יכולים להחליפו כשהם מוצאים גרסה טובה יותר.</string>
     <string name="sources_order_header">מקורות, נוסו בסדר זה</string>
     <string name="sources_quality_capped">חיבור זה מוגדר מתחת לאיכות גבוהה, ולכן השידורים מומרים כדי להתאים למגבלה. הורדות אינן מושפעות.</string>
     <string name="jiosaavn_mismatch_warning">עלול להתאים גרסה שגויה של שיר. ההפעלה על אחריותכם.</string>
@@ -493,7 +493,7 @@
     <string name="biggest_day_note">היום הגדול ביותר שלך היה %1$s עם %2$s של האזנה.</string>
     <string name="close_replay">סגור Replay</string>
     <string name="couldnt_draw_picture">לא ניתן ליצור תמונה</string>
-    <string name="default_replay_holder">מאזין ReChord</string>
+    <string name="default_replay_holder">מאזין Music+</string>
     <string name="different_albums">אלבומים שונים</string>
     <string name="genres_pending">ז\'אנרים יופיעו ככל שהיסטוריית ההאזנה שלך תגדל</string>
     <string name="hour_am">%1$d AM</string>
@@ -523,7 +523,7 @@
     <string name="replay_artist_end"> המשיך לחזור.</string>
     <string name="replay_artist_focus">אמן אחד</string>
     <string name="replay_artist_start">כל החודש, </string>
-    <string name="replay_empty_description">האזן קצת יותר ו-ReChord יהפוך את ההיסטוריה שלך ל-Replay.</string>
+    <string name="replay_empty_description">האזן קצת יותר ו-Music+ יהפוך את ההיסטוריה שלך ל-Replay.</string>
     <string name="replay_genre_end"> עיצבו את הצליל שלך.</string>
     <string name="replay_genre_focus">הז\'אנרים שלך</string>
     <string name="replay_genre_start">ביחד, </string>
@@ -576,7 +576,7 @@
     <string name="webdav_subtitle">מוזיקה בשרת שלכם</string>
     <string name="webdav_not_configured">חברו שרת בקטע „מקורות”</string>
     <string name="webdav_empty">לא נמצאו קובצי שמע בשרת ה-WebDAV. בדקו את הכתובת בהגדרות.</string>
-    <string name="webdav_description">כוונו את ReChord לתיקיית מוזיקה ב-WebDAV — תיקיית המוזיקה שלכם ב-Nextcloud או כל שרת שתומך ב-WebDAV.</string>
+    <string name="webdav_description">כוונו את Music+ לתיקיית מוזיקה ב-WebDAV — תיקיית המוזיקה שלכם ב-Nextcloud או כל שרת שתומך ב-WebDAV.</string>
     <string name="webdav_server_url">כתובת השרת</string>
     <string name="webdav_server_url_hint">https://cloud.example.com/remote.php/dav/files/user/Music</string>
     <string name="webdav_disconnect">ניתוק</string>
@@ -593,7 +593,7 @@
     <string name="smb_subtitle">מוזיקה בתיקייה משותפת</string>
     <string name="smb_not_configured">חברו תיקייה משותפת בקטע „מקורות”</string>
     <string name="smb_empty">לא נמצאו קובצי שמע בתיקיית ה-SMB. בדקו את השרת בקטע „מקורות”.</string>
-    <string name="smb_description">כוונו את ReChord לתיקיית מוזיקה משותפת — NAS או שיתוף Windows דרך SMB.</string>
+    <string name="smb_description">כוונו את Music+ לתיקיית מוזיקה משותפת — NAS או שיתוף Windows דרך SMB.</string>
     <string name="smb_server_hint">nas.local or 192.168.1.10:4445</string>
     <string name="smb_share_hint">שם השיתוף, למשל Music</string>
     <string name="smb_folder_hint">תיקייה (אופציונלי)</string>
@@ -638,11 +638,11 @@
     <string name="no_listening_history">אין היסטוריית האזנה</string>
     <string name="no_local_albums">שום דבר כאן לא שייך עדיין לאלבום או רשימת השמעה. הורד אלבום מלא או רשימת השמעה והם יופיעו כאן.</string>
     <string name="no_local_albums_device">עדיין אין אלבומים. שירים מקובצים לאלבומים לפי התגיות שלהם, ולכן קבצים בלי תג אלבום נשארים בשירים.</string>
-    <string name="no_tracks_device">לא נמצאה מוזיקה. בחרו איפה לחפש דרך ניהול תיקיות בתפריט, ובדקו ש-ReChord יכול לקרוא את המוזיקה שלכם.</string>
+    <string name="no_tracks_device">לא נמצאה מוזיקה. בחרו איפה לחפש דרך ניהול תיקיות בתפריט, ובדקו ש-Music+ יכול לקרוא את המוזיקה שלכם.</string>
     <string name="local_invert_selection">היפוך בחירה</string>
     <string name="local_recently_added_note">%1$d השירים האחרונים שנוספו</string>
     <string name="play_your_replay">הפעל את ה-Replay שלך</string>
-    <string name="counted_on_device_with_bitchord">נספר במכשיר זה עם ReChord</string>
+    <string name="counted_on_device_with_bitchord">נספר במכשיר זה עם Music+</string>
     <string name="this_month">החודש</string>
     <string name="this_year">השנה</string>
     <string name="all_time">כל הזמן</string>
@@ -750,7 +750,7 @@
     <string name="listen_together_code">קוד המסיבה</string>
     <string name="listen_together_code_footer">הקריאו אותו או שלחו אותו. האותיות O ו-I אינן בשימוש, ולכן O היא תמיד אפס.</string>
     <string name="copy_code">העתקת הקוד</string>
-    <string name="listen_together_share_text">תאזינו איתי ב-ReChord — קוד מסיבה %1$s</string>
+    <string name="listen_together_share_text">תאזינו איתי ב-Music+ — קוד מסיבה %1$s</string>
     <string name="listen_together_now_playing">מתנגן כעת</string>
     <string name="listen_together_nothing_playing">עוד לא מתנגן כלום</string>
     <string name="listen_together_listening">מאזינים · %1$d מתוך %2$d</string>
@@ -787,7 +787,7 @@
     <string name="listen_together_custom_server_dialog_message">המסיבה הזו מתארחת בשרת חיצוני:\n\n%1$s\n\nלהחליף את שרת המסיבות ולהצטרף למסיבה %2$s?</string>
     <string name="listen_together_custom_server_switch_and_join">החלפה והצטרפות</string>
     <string name="listen_together_official_server_dialog_title">לעבור לשרת הרשמי?</string>
-    <string name="listen_together_official_server_dialog_message">המסיבה הזו מתארחת בשרת הרשמי של ReChord.\n\nלחזור לשרת הרשמי ולהצטרף למסיבה %1$s?</string>
+    <string name="listen_together_official_server_dialog_message">המסיבה הזו מתארחת בשרת הרשמי של Music+.\n\nלחזור לשרת הרשמי ולהצטרף למסיבה %1$s?</string>
     <string name="listen_together_switch_failed_stayed_in_party">לא ניתן להצטרף למסיבה: %1$s. נשארתם במסיבה %2$s.</string>
     <string name="listen_together_switch_failed">לא ניתן להצטרף למסיבה: %1$s.</string>
     <string name="listen_together_ping">%1$d ms</string>
@@ -824,7 +824,7 @@
 
     <string name="add_addon">הוסף תוסף</string>
 
-    <string name="add_addon_detail">חבר את ReChord לשרת תוספים</string>
+    <string name="add_addon_detail">חבר את Music+ לשרת תוספים</string>
 
     <string name="addon_url_description">הדבק את כתובת ה-URL של התוסף — תיקיית שורש או manifest.json.</string>
 
@@ -1048,7 +1048,7 @@
 
     <string name="source_skipped_by_quality">לא בשימוש ב-%1$s · איכות הוגדרה ל-%2$s</string>
 
-    <string name="source_unrecognised">ReChord לא זיהה את הקישור הזה</string>
+    <string name="source_unrecognised">Music+ לא זיהה את הקישור הזה</string>
 
     <string name="start_radio">הפעל רדיו</string>
 
@@ -1083,7 +1083,7 @@
 
     <string name="auto_login_title">Sign in to YouTube on your phone</string>
 
-    <string name="auto_login_subtitle">Open ReChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">Open Music+ on your phone to sign in</string>
 
     <string name="auto_empty_recents_title">No recent songs</string>
 
@@ -1127,7 +1127,7 @@
     <string name="smart_version_alignment">יישור אודיו חכם</string>
     <string name="smart_version_alignment_subtitle">ניתוח צורות הגל כדי למצוא בדיוק את רגע ההשמעה התואם</string>
 
-    <string name="equalizer_footer">Shapes the sound inside ReChord, before it reaches the system.</string>
+    <string name="equalizer_footer">Shapes the sound inside Music+, before it reaches the system.</string>
 
     <string name="equalizer_dynamic">Dynamic</string>
 
@@ -1181,7 +1181,7 @@
 
     <string name="system_equalizer_subtitle">Your device\'s own panel</string>
 
-    <string name="system_equalizer_footer">Runs after ReChord\'s, on the whole audio session. Using both applies both.</string>
+    <string name="system_equalizer_footer">Runs after Music+\'s, on the whole audio session. Using both applies both.</string>
 
     <string name="eq_preset_flat">Flat</string>
 
@@ -1388,7 +1388,7 @@
     <string name="replay_period_monthly">חודשי</string>
     <string name="replay_period_yearly">שנתי</string>
     <string name="replay_period_lifetime">כל הזמן</string>
-    <string name="onboarding_title">מיליוני שירים, בסטרימינג ב-ReChord</string>
+    <string name="onboarding_title">מיליוני שירים, בסטרימינג ב-Music+</string>
     <string name="onboarding_name_prompt">איך לקרוא לך?</string>
     <string name="onboarding_name_hint">השם שלך</string>
     <string name="onboarding_name_footer">חברים רואים את זה כשמאזינים יחד. אפשר לשנות זאת מאוחר יותר בהגדרות.</string>
@@ -1398,7 +1398,7 @@
     <string name="onboarding_sign_in_google">התחברות עם Google</string>
     <string name="onboarding_skip_sign_in">דילוג על ההתחברות</string>
     <string name="onboarding_back">חזרה</string>
-    <string name="wear_os_section">ReChord ל-Wear OS</string>
+    <string name="wear_os_section">Music+ ל-Wear OS</string>
     <string name="wear_os_page_title">Wear OS</string>
     <string name="wear_os_your_watches">השעונים שלך</string>
     <string name="wear_os_value_none">אין שעון</string>
@@ -1408,7 +1408,7 @@
     <string name="wear_os_no_watch">אין שעון מחובר</string>
     <string name="wear_os_no_watch_subtitle">קודם צריך לצמד שעון Wear OS לטלפון הזה באפליקציית הליווי שלו.</string>
     <string name="wear_os_checking">בודק…</string>
-    <string name="wear_os_not_installed">ReChord לא מותקן בשעון הזה</string>
+    <string name="wear_os_not_installed">Music+ לא מותקן בשעון הזה</string>
     <string name="wear_os_up_to_date">מעודכן · %1$s</string>
     <string name="wear_os_update_available">יש עדכון זמין</string>
     <string name="wear_os_unknown">מותקן · לא ניתן היה לבדוק את הגרסה</string>
@@ -1425,7 +1425,7 @@
     <string name="wear_os_searching">מחפש את השעון שלך ב-Wi-Fi…</string>
     <string name="wear_os_found">השעון שלך נמצא</string>
     <string name="wear_os_pairing">מצמד…</string>
-    <string name="wear_os_installing">מתקין את ReChord בשעון שלך…</string>
+    <string name="wear_os_installing">מתקין את Music+ בשעון שלך…</string>
     <string name="wear_os_installed">ההתקנה הושלמה. אפשר לכבות שוב את ניפוי הבאגים האלחוטי.</string>
     <string name="wear_os_failed">זה לא עבד (%1$s). בדקו את הקוד ונסו שוב.</string>
     <string name="wear_os_unsupported">התקנה בשעון דורשת Android 11 ומעלה בטלפון הזה.</string>
@@ -1473,8 +1473,8 @@
     <string name="font_footer">האפשרות קלאסי מחזירה את הגופן העבה והצפוף יותר שהאפליקציה השתמשה בו לפני שהותאמה ל-Apple Music.</string>
     <string name="bit_perfect_output">פלט Bit-Perfect</string>
     <string name="bit_perfect_bypassed_footer">פלט Bit-Perfect מוכן, ולכן ההגדרות המעומעמות אינן פעילות ולא מתבקשות גרסאות Dolby Atmos. הן יפעלו שוב כשה-DAC ינותק או כשהמצב ייכבה.</string>
-    <string name="bit_perfect_sheet_warning">שולח את הרצועה ל-DAC ללא שינוי. האקולייזר, נרמול העוצמה, ה-Crossfade, ה-Automix, מהירות ההשמעה ועוצמת הקול של ReChord אינם פעילים.</string>
-    <string name="bit_perfect_mode_off_subtitle">השמע עובר דרך המיקסר של Android והאפקטים של ReChord.</string>
+    <string name="bit_perfect_sheet_warning">שולח את הרצועה ל-DAC ללא שינוי. האקולייזר, נרמול העוצמה, ה-Crossfade, ה-Automix, מהירות ההשמעה ועוצמת הקול של Music+ אינם פעילים.</string>
+    <string name="bit_perfect_mode_off_subtitle">השמע עובר דרך המיקסר של Android והאפקטים של Music+.</string>
     <string name="bit_perfect_mode_usb_android">USB DAC</string>
     <string name="bit_perfect_mode_usb_android_request">מבקש השמעה מדויקת ברמת הביט של השמע המפוענח כאשר Android וה-DAC תומכים בתבנית ה-PCM שלו.</string>
     <string name="bit_perfect_usb_no_profiles">משתמש ביציאת USB רגילה של Android</string>
@@ -1490,13 +1490,13 @@
     <string name="bit_perfect_mode_dap_exclusive_subtitle">לנגני מוזיקה עם DAC משלהם. פותח את יציאת האוזניות או הקו באופן בלעדי בקצב של כל רצועה. לא כל מכשיר מאפשר מצב בלעדי.</string>
     <string name="bit_perfect_requires_android_8_1">נדרש Android 8.1 ומעלה</string>
     <string name="bit_perfect_mode_usb_direct">USB DAC (מנהל התקן ישיר)</string>
-    <string name="bit_perfect_mode_usb_direct_subtitle">ReChord מפעיל את ה-DAC בעצמו, בכל גרסת Android, וקובע את עוצמת הקול ב-DAC. מבקש הרשאת USB. עשוי להישמע חזק בהרבה מהפלט הרגיל.</string>
+    <string name="bit_perfect_mode_usb_direct_subtitle">Music+ מפעיל את ה-DAC בעצמו, בכל גרסת Android, וקובע את עוצמת הקול ב-DAC. מבקש הרשאת USB. עשוי להישמע חזק בהרבה מהפלט הרגיל.</string>
     <string name="dac_volume">עוצמת קול של ה-DAC</string>
     <string name="dac_volume_subtitle">נקבעת ב-DAC עצמו; המוזיקה אינה משתנה</string>
     <string name="usb_allow_fixed_volume">אפשר רכיבי DAC ללא בקרת עוצמה</string>
     <string name="usb_allow_fixed_volume_subtitle">אחרת, DAC כזה ינגן דרך הפלט הרגיל</string>
     <string name="usb_allow_fixed_volume_confirm_title">לנגן בעוצמה מלאה?</string>
-    <string name="usb_allow_fixed_volume_confirm_message">ReChord לא יכול לקבוע את עוצמת הקול של DAC מסוג זה, ולכן הוא מנגן בעוצמה מלאה ורק הכפתור שלו עצמו, אם יש כזה, שולט בעוצמה. הצליל עלול להיות חזק באופן מסוכן עם אוזניות רגישות.</string>
+    <string name="usb_allow_fixed_volume_confirm_message">Music+ לא יכול לקבוע את עוצמת הקול של DAC מסוג זה, ולכן הוא מנגן בעוצמה מלאה ורק הכפתור שלו עצמו, אם יש כזה, שולט בעוצמה. הצליל עלול להיות חזק באופן מסוכן עם אוזניות רגישות.</string>
     <string name="convert_for_limited_dac">דגום מחדש מעל מגבלת ה-DAC</string>
     <string name="convert_for_limited_dac_subtitle">USB וחוטי. דוגם מחדש רק כשרצועה חורגת מקצב הדגימה המרבי של ה-DAC.</string>
     <string name="bit_perfect_confirm_title">להפעיל פלט Bit-Perfect?</string>
@@ -1507,7 +1507,7 @@
     <string name="bit_perfect_status_waiting">ממתין לרצועת Lossless ביציאה נתמכת</string>
     <string name="bit_perfect_status_unavailable">לא זמין עבור רצועה זו (%1$s)</string>
     <string name="automix_overview">סקירת Automix</string>
-    <string name="diwali_title">ReChord מאחלת חג דיוואלי שמח</string>
+    <string name="diwali_title">Music+ מאחלת חג דיוואלי שמח</string>
     <string name="diwali_subtitle">מי ייתן וחג האורות ימלא את ביתכם בשמחה ואת ימיכם במוזיקה.</string>
     <string name="diwali_cta">בואו נחגוג</string>
     <string name="usb_volume_software_active">USB ישיר · עוצמת קול בתוכנה</string>
@@ -1516,7 +1516,7 @@
     <string name="usb_volume_waiting">ממתין ל־USB ישיר · בינתיים עוצמת המדיה של Android</string>
     <string name="usb_volume_android">עוצמת המדיה של Android</string>
     <string name="usb_software_volume">עוצמת תוכנה ב-USB</string>
-    <string name="usb_software_volume_subtitle">השתמש במחוון העוצמה של ReChord עבור DAC ללא בקרת עוצמה בחומרה</string>
+    <string name="usb_software_volume_subtitle">השתמש במחוון העוצמה של Music+ עבור DAC ללא בקרת עוצמה בחומרה</string>
     <string name="usb_volume_fixed_permission">אפשר עוצמת קול קבועה כגיבוי</string>
     <string name="bit_perfect_standard_output">פלט שמע רגיל</string>
     <string name="local_album_artists">אמני אלבומים</string>
@@ -1572,7 +1572,7 @@
     <string name="lyrics_share_image">תמונה</string>
     <string name="lyrics_share_saving">שומר…</string>
     <string name="lyrics_share_gradient">מעבר צבע</string>
-    <string name="lyrics_share_show_logo">הצגת הלוגו של ReChord</string>
+    <string name="lyrics_share_show_logo">הצגת הלוגו של Music+</string>
     <string name="sort_track_number">מספר רצועה</string>
     <string name="download_liked_songs">הורדת שירים שאהבת</string>
     <string name="download_liked_songs_subtitle">מוריד את המוזיקה שאהבת וכל שיר שתאהב מעכשיו</string>
@@ -1591,7 +1591,7 @@
     <string name="replay_year_open">פתיחת Replay %1$s שלך</string>
     <string name="replay_year_building">בונה את השנה שלך…</string>
     <string name="replay_year_opener_start">שנת</string>
-    <string name="replay_year_opener_end">ב-ReChord</string>
+    <string name="replay_year_opener_end">ב-Music+</string>
     <string name="replay_year_opener_detail">בואו ניזכר במה שהשמעת.</string>
     <string name="replay_year_minutes_start">השנה האזנת במשך</string>
     <string name="replay_year_minutes_days_start">זה</string>
@@ -1779,9 +1779,9 @@
     <string name="local_edit_tags_app_only_badge">App-only edit (file is not modified)</string>
     <string name="local_edit_tags_saved">Tags saved</string>
     <string name="local_edit_tags_failed">Could not update the audio file</string>
-    <string name="local_edit_tags_saved_app_only">Saved in ReChord only (file not modified)</string>
+    <string name="local_edit_tags_saved_app_only">Saved in Music+ only (file not modified)</string>
     <string name="local_edit_tags_permission_denied">Permission needed to update this file on storage</string>
-    <string name="local_edit_tags_save_app_only_action">Save in ReChord only</string>
+    <string name="local_edit_tags_save_app_only_action">Save in Music+ only</string>
     <string name="local_edit_tags_grant_all_files_action">Open Settings</string>
     <string name="local_edit_tags_field_title">Title</string>
     <string name="local_edit_tags_field_artist">Artist</string>
@@ -1798,7 +1798,7 @@
     <string name="local_delete_done">Deleted from device</string>
     <string name="local_delete_failed">Could not delete file(s)</string>
     <string name="local_all_files_prompt_title">Allow file management access?</string>
-    <string name="local_all_files_prompt_message">Granting All files access lets ReChord edit tags and delete local audio files directly without a system prompt each time. You can also continue without it and approve each action.</string>
+    <string name="local_all_files_prompt_message">Granting All files access lets Music+ edit tags and delete local audio files directly without a system prompt each time. You can also continue without it and approve each action.</string>
     <string name="local_all_files_open_settings">Open Settings</string>
     <string name="local_all_files_continue_prompt">Ask each time</string>
     <string name="local_tab_hi_res">Hi-Res</string>
@@ -1831,7 +1831,7 @@
     <string name="dac_volume_software">עוצמת קול בתוכנה</string>
     <string name="download_save_to">שמירה אל</string>
     <string name="download_save_to_subtitle">הורדות קיימות נשארות במקומן. חבילות הזרמה לא מקוונות תמיד נשארות פרטיות, והעתקים בכמה תיקיות צורכים שטח אחסון נוסף.</string>
-    <string name="download_save_mode_music">Music/ReChord</string>
+    <string name="download_save_mode_music">Music/Music+</string>
     <string name="download_save_mode_music_detail">גלוי למנהלי קבצים ולאפליקציות מוזיקה אחרות (ברירת מחדל)</string>
     <string name="download_save_mode_custom">בחירת תיקייה</string>
     <string name="download_save_mode_custom_detail">בחרו כל תיקייה באחסון הפנימי או בכרטיס SD</string>
@@ -1869,7 +1869,7 @@
     <string name="vinyl_landscape_full_disc">תקליט מלא במצב לרוחב</string>
     <string name="vinyl_landscape_full_disc_subtitle">הצג את כל התקליט במצב לרוחב במקום סגנון החיתוך האנכי</string>
     <string name="keep_screen_on">השאר מסך דולק</string>
-    <string name="keep_screen_on_subtitle">מונע מהמסך להיכבות בזמן השימוש ב-ReChord</string>
+    <string name="keep_screen_on_subtitle">מונע מהמסך להיכבות בזמן השימוש ב-Music+</string>
     <string name="keep_screen_on_off">כבוי</string>
     <string name="keep_screen_on_now_playing">מתנגן כעת</string>
     <string name="keep_screen_on_always">תמיד</string>
@@ -1916,7 +1916,7 @@
     <string name="artwork_source_ytm">YouTube Music</string>
     <string name="artwork_updating_progress">מעדכן %1$d / %2$d שירים…</string>
     <string name="artwork_updated">העטיפה עודכנה</string>
-    <string name="artwork_updated_app_only">העטיפה נשמרה ב-ReChord</string>
+    <string name="artwork_updated_app_only">העטיפה נשמרה ב-Music+</string>
     <string name="artwork_update_failed">לא ניתן היה לעדכן את העטיפה</string>
     <string name="artwork_no_results">לא נמצאו עטיפות</string>
     <string name="artwork_apply">החל</string>
@@ -1937,7 +1937,7 @@
     <string name="discord_artwork_source_apple_music_detail">חפש עטיפות ב-Apple Music</string>
     <string name="discord_artwork_source_deezer_detail">חפש עטיפות ב-Deezer</string>
     <string name="discord_artwork_source_youtube_music_detail">חפש עטיפות ב-YouTube Music</string>
-    <string name="discord_artwork_source_off_detail">הצג את סמל ReChord במקום לחפש עטיפות</string>
+    <string name="discord_artwork_source_off_detail">הצג את סמל Music+ במקום לחפש עטיפות</string>
     <!-- Google Drive backup (DriveBackupScreen) -->
     <string name="drive_backup_title">גיבוי ל-Google Drive</string>
     <string name="drive_backup_unavailable">גיבוי ל-Google Drive דורש את שירותי Google Play, שאינם קיימים במכשיר זה.</string>
@@ -2030,7 +2030,7 @@
     <string name="secure_dns_custom_url_label">כתובת DNS-over-HTTPS</string>
     <string name="secure_dns_custom_url_placeholder">https://example.com/dns-query</string>
     <string name="secure_dns_custom_url_invalid">הזן כתובת https:// תקינה ללא פרטי התחברות</string>
-    <string name="secure_dns_footer">מצפין שאילתות DNS באמצעות HTTPS בתוך ReChord ללא שינוי הגדרות המערכת. כתובות מקומיות ו-LAN נשארות על DNS המערכת.</string>
+    <string name="secure_dns_footer">מצפין שאילתות DNS באמצעות HTTPS בתוך Music+ ללא שינוי הגדרות המערכת. כתובות מקומיות ו-LAN נשארות על DNS המערכת.</string>
     <string name="playlist_cover_upload_refused">YouTube Music לא הצליח לעדכן את העטיפה. ייתכן שהחשבון שלך דורש אימות.</string>
     <string name="artwork_crop_hint">גרור להזזה · צבוט להתקרבות</string>
     <string name="artwork_reset_crop">אפס חיתוך</string>
@@ -2095,7 +2095,7 @@
     <string name="jellyfin_subtitle">מוזיקה בשרת Jellyfin שלך</string>
     <string name="jellyfin_not_configured">חבר שרת תחת מקורות</string>
     <string name="jellyfin_empty">לא נמצאו קובצי שמע בשרת Jellyfin. בדוק את השרת תחת מקורות.</string>
-    <string name="jellyfin_description">חבר את ReChord לשרת Jellyfin שלך כדי לעיין ולהזרים קובצי שמע מקוריים ישירות.</string>
+    <string name="jellyfin_description">חבר את Music+ לשרת Jellyfin שלך כדי לעיין ולהזרים קובצי שמע מקוריים ישירות.</string>
     <string name="jellyfin_server_url_hint">https://jellyfin.example.com</string>
     <string name="jellyfin_disconnect">התנתק</string>
     <string name="jellyfin_test_failed">לא ניתן להתחבר: %1$s</string>
@@ -2120,8 +2120,8 @@
     <string name="qobuz_app_id_label">App ID</string>
     <string name="qobuz_app_secret_label">App Secret</string>
     <string name="qobuz_vpn_regional_note">Qobuz sign-in is only available in Qobuz-supported countries. If your region isn\'t supported, turn on a VPN to a supported country to sign in once — after signing in, streaming usually works without a VPN.</string>
-    <string name="qobuz_geo_blocked_banner">Qobuz blocked sign-in in your region (this is a Qobuz regional restriction, not a ReChord issue). Connect a VPN to a Qobuz-supported country and retry, or close this page to sign in with an Auth Token.</string>
-    <string name="qobuz_geo_blocked_error">Qobuz isn\'t available in your current region (not a ReChord issue). Turn on a VPN to a Qobuz-supported country to sign in once, or enter your own App ID and Secret under Advanced.</string>
+    <string name="qobuz_geo_blocked_banner">Qobuz blocked sign-in in your region (this is a Qobuz regional restriction, not a Music+ issue). Connect a VPN to a Qobuz-supported country and retry, or close this page to sign in with an Auth Token.</string>
+    <string name="qobuz_geo_blocked_error">Qobuz isn\'t available in your current region (not a Music+ issue). Turn on a VPN to a Qobuz-supported country to sign in once, or enter your own App ID and Secret under Advanced.</string>
     <string name="qobuz_no_subscription_warning">No active Qobuz streaming subscription detected. 30-second previews are skipped automatically.</string>
     <string name="qobuz_priority_note">Qobuz is checked first at maximum quality even when addons are installed, falling back to addons and YouTube when a track isn\'t available.</string>
 

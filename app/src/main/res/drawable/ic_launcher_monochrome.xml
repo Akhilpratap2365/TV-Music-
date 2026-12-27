@@ -4,16 +4,10 @@
     android:viewportWidth="256"
     android:viewportHeight="256">
     <group
-        android:scaleX="0.68"
-        android:scaleY="0.68"
+        android:scaleX="0.62"
+        android:scaleY="0.62"
         android:pivotX="128"
         android:pivotY="128">
-        <path android:fillColor="#FFFFFFFF" android:pathData="M56,114 A72,72 0 1,1 168.5,176.4 L160.5,168.4 A61,61 0 1,0 67,114 Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M56,112 L67,112 L67,187 L82,187 L82,114 L92,114 L92,198 L56,198 Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M124.03,159.83 L147.76,155.54 L190,198 L162,198 Z" />
-        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M128,68 A46,46 0 1,1 127.99,68 Z M128,78 A36,36 0 1,0 128.01,78 Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M112,99 A4.5,4.5 0 0,1 116.5,103.5 L116.5,124.5 A4.5,4.5 0 0,1 107.5,124.5 L107.5,103.5 A4.5,4.5 0 0,1 112,99 Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M128,88 A4.5,4.5 0 0,1 132.5,92.5 L132.5,135.5 A4.5,4.5 0 0,1 123.5,135.5 L123.5,92.5 A4.5,4.5 0 0,1 128,88 Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M144,99 A4.5,4.5 0 0,1 148.5,103.5 L148.5,124.5 A4.5,4.5 0 0,1 139.5,124.5 L139.5,103.5 A4.5,4.5 0 0,1 144,99 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M192,44 L96,76 C90,78 86,83 86,89 L86,174 C80,170 72,168 64,168 C45,168 30,181 30,197 C30,213 45,226 64,226 C83,226 98,213 98,197 L98,116 L180,89 L180,154 C174,150 166,148 158,148 C139,148 124,161 124,177 C124,193 139,206 158,206 C177,206 192,193 192,177 L192,44 Z" />
     </group>
 </vector>
