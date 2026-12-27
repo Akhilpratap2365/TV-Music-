@@ -1894,7 +1894,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             _library.value = com.music.bitchord.data.spotify.SpotifyAppRepository.loadLibrary().fold(
                 onSuccess = { UiState.Success(it) },
-                onFailure = { UiState.Error(friendlyError(it)) },
+                onFailure = { UiState.Error(it.friendly()) },
             )
             return
         }
@@ -1905,7 +1905,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             _library.value = com.music.bitchord.data.apple.AppleMusicAppRepository.loadLibrary().fold(
                 onSuccess = { UiState.Success(it) },
-                onFailure = { UiState.Error(friendlyError(it)) },
+                onFailure = { UiState.Error(it.friendly()) },
             )
             return
         }
@@ -2234,7 +2234,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     } else {
                         res.fold(
                             onSuccess = { loaded -> loaded },
-                            onFailure = { err -> page.copy(songs = UiState.Error(friendlyError(err))) },
+                            onFailure = { err -> page.copy(songs = UiState.Error(err.friendly())) },
                         )
                     }
                 }

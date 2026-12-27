@@ -441,13 +441,7 @@ private fun AppRoutePage(
             listState = shell.chromeModals.radioListState,
             refreshing = MainViewModel.Feed.MIXES in refreshing,
             onItemLongPress = actions::onShelfLongPress,
-            onSignIn = {
-            when (activeSource) {
-                com.music.bitchord.data.settings.AppMusicSource.SPOTIFY -> navigator.push(AppRoute.Spotify)
-                com.music.bitchord.data.settings.AppMusicSource.APPLE_MUSIC -> navigator.push(AppRoute.Sources)
-                com.music.bitchord.data.settings.AppMusicSource.YOUTUBE_MUSIC -> shell.webSession = WebSessionMode.SIGN_IN
-            }
-        },
+            onSignIn = { shell.webSession = WebSessionMode.SIGN_IN },
             contentPadding = listPadding,
         )
         pageRoute == AppRoute.Replay -> ReplayScreen(
@@ -1282,7 +1276,13 @@ private fun LibraryTabContent(
                 },
             )
         },
-        onSignIn = { shell.webSession = WebSessionMode.SIGN_IN },
+        onSignIn = {
+            when (activeSource) {
+                com.music.bitchord.data.settings.AppMusicSource.SPOTIFY -> navigator.push(AppRoute.Spotify)
+                com.music.bitchord.data.settings.AppMusicSource.APPLE_MUSIC -> navigator.push(AppRoute.Sources)
+                com.music.bitchord.data.settings.AppMusicSource.YOUTUBE_MUSIC -> shell.webSession = WebSessionMode.SIGN_IN
+            }
+        },
         onRetry = viewModel::loadLibrary,
         refreshing = refreshing,
         onRefresh = { viewModel.refresh(MainViewModel.Feed.LIBRARY) },
