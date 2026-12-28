@@ -11,6 +11,7 @@ import { useParty } from '@/party/useParty';
 import { useHistorySettings } from '@/playback/historyReporting';
 import { Select } from '@/components/Select';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
+import { useAppearance } from '@/state/appearance';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
 import { AppleMusicIntegration, AppleMusicToggles, CanvasToggle, DiscordIntegration, LyricSourcesAccess, SpotifyIntegration, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
@@ -63,6 +64,8 @@ export default function SettingsPage() {
   const automix = usePlayer((s) => s.automix);
   const automixBars = usePlayer((s) => s.automixBars);
   const showNerdStats = usePlayer((s) => s.showNerdStats);
+  const liquidGlass = useAppearance((s) => s.liquidGlass);
+  const setLiquidGlass = useAppearance((s) => s.setLiquidGlass);
   const shareHistory = useHistorySettings((s) => s.share);
   const setShareHistory = useHistorySettings((s) => s.setShare);
   const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setShowNerdStats } = usePlayer.getState();
@@ -81,6 +84,16 @@ export default function SettingsPage() {
     <div className={settingsUi.centered}>
       <PageHeader title="Settings" />
       <div className={settingsUi.body}>
+        <h2 className={settingsUi.sectionHeader}>Appearance</h2>
+        <section className={settingsUi.group}>
+          <Toggle
+            label="Max Liquid Glass"
+            detail="Translucent frosted surfaces, deeper blur, and luminous specular rims across the player."
+            checked={liquidGlass}
+            onChange={setLiquidGlass}
+          />
+        </section>
+
         <h2 className={settingsUi.sectionHeader}>Account & Integrations</h2>
         <section className={settingsUi.group}>
           <div className={settingsUi.integration}>
@@ -99,7 +112,7 @@ export default function SettingsPage() {
           <LinkRow
             to="/extension"
             icon={<Glyph Icon={MdOutlineExtension} color="#636366" />}
-            title="ReChord Extension"
+            title="Music+ Extension"
             value={present ? `v${extension.extension.info.version}` : 'Not installed'}
           />
         </section>
@@ -108,7 +121,7 @@ export default function SettingsPage() {
             label="Share Listening Activity to YouTube"
             detail={
               present && !extension.extension.info.capabilities.includes('yt.stats')
-                ? 'Update the ReChord extension to share: this version can’t send plays to YouTube.'
+                ? 'Update the Music+ extension to share: this version can’t send plays to YouTube.'
                 : 'Songs you play here go to your YouTube Music history and shape its recommendations.'
             }
             checked={shareHistory}

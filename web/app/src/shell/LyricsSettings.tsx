@@ -97,7 +97,7 @@ export function LyricsSettings({ onClose }: { onClose: () => void }) {
 
           <h3 className={section}>Extension access</h3>
           {granted === null ? (
-            <p className={note}>KuGou and Genius need the ReChord extension.</p>
+            <p className={note}>KuGou and Genius need the Music+ extension.</p>
           ) : missing.length ? (
             <div className="flex items-center gap-3">
               <p className={note}>

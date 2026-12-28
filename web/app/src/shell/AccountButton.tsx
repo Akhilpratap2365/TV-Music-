@@ -120,7 +120,7 @@ export function AccountButton() {
               connect.mutate(false);
             }}
           >
-            Disconnect from ReChord
+            Disconnect from Music+
           </MenuItem>
         </Menu>
       )}

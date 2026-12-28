@@ -23,7 +23,7 @@ type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables'>;
 const DEFAULTS: Saved = {
   order: LYRICS_SOURCES.map((s) => s.id),
   disabled: [],
-  preferSyllables: false,
+  preferSyllables: true,
 };
 
 function load(): Saved {

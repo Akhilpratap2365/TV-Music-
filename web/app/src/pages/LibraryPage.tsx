@@ -5,7 +5,11 @@ import { CircleLockup, SquareLockup, VideoLockup } from '@/components/music/Lock
 import { EmptyState, LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
 import { isLibrarySection, LIBRARY_SECTIONS } from '@/data/music/library';
+import { Shelves } from '@/components/music/ShelfView';
+import { useAppleHome } from '@/data/apple/catalog';
 import { useLibrary, useSignedIn, useYouTubeReady } from '@/data/music/queries';
+import { useMusicSource } from '@/state/source';
+import SpotifyPage from './SpotifyPage';
 import { useYtAuth } from '@/extension/useYtAuth';
 import { PlainSkeleton } from '@/skeletons/PageSkeletons';
 import { seeAllGrid, seeAllTracks } from './pageStyles';
@@ -27,6 +31,8 @@ function useLoadMore(onVisible: (() => void) | null) {
 
 /** A library section (prompt §5.3): Recently Played, Artists, Albums, Songs, Made for You, All Playlists. */
 export default function LibraryPage() {
+  const source = useMusicSource((s) => s.source);
+  const apple = useAppleHome();
   const section = useParams().section ?? '';
   const { missing } = useYouTubeReady();
   const auth = useYtAuth();
@@ -41,13 +47,24 @@ export default function LibraryPage() {
   if (!isLibrarySection(section)) return <Navigate to="/home" replace />;
   const title = LIBRARY_SECTIONS[section].title;
   if (missing) return <NeedsExtension what="your library" />;
+  if (source === 'spotify') return <SpotifyPage />;
+  if (source === 'apple') {
+    if (apple.isError && !apple.data) return <LoadError error={apple.error} onRetry={() => void apple.refetch()} />;
+    if (!apple.data) return <PlainSkeleton />;
+    return (
+      <>
+        <PageHeader title={`Apple Music · ${title}`} />
+        <Shelves shelves={apple.data} />
+      </>
+    );
+  }
   if (auth.state === 'ready' && !signedIn) {
     return (
       <>
         <PageHeader title={title} />
         <EmptyState
           title="Sign in to see your library"
-          detail="ReChord uses the YouTube Music account this browser is signed in to. Sign in on music.youtube.com, then come back."
+          detail="Music+ uses the YouTube Music account this browser is signed in to. Sign in on music.youtube.com, then come back."
         />
       </>
     );

@@ -207,7 +207,7 @@ export function DiscordSettings() {
               <span>Name</span>
               <input
                 className={settingsUi.input}
-                placeholder="ReChord"
+                placeholder="Music+"
                 value={options.activityName}
                 onChange={(e) => set({ activityName: e.currentTarget.value })}
               />
@@ -234,13 +234,13 @@ export function DiscordSettings() {
                 />
               </label>
             )}
-            <Toggle label="ReChord button" checked={options.button2Visible} onChange={(v) => set({ button2Visible: v })} />
+            <Toggle label="Music+ button" checked={options.button2Visible} onChange={(v) => set({ button2Visible: v })} />
             {options.button2Visible && (
               <label className={settingsUi.controlRow}>
-                <span>ReChord button text</span>
+                <span>Music+ button text</span>
                 <input
                   className={settingsUi.input}
-                  placeholder="Visit ReChord"
+                  placeholder="Visit Music+"
                   value={options.button2Text}
                   onChange={(e) => set({ button2Text: e.currentTarget.value })}
                 />

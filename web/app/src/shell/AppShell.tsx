@@ -47,8 +47,8 @@ export function AppShell() {
   if (mobile) {
     banner = (
       <Banner
-        title="ReChord is better in the app."
-        detail="Phone browsers can’t run the ReChord extension. The Android app has everything."
+        title="Music+ is better in the app."
+        detail="Phone browsers can’t run the Music+ extension. The Android app has everything."
         action={
           <a className={bannerButtonClass} href={config.androidAppUrl} target="_blank" rel="noreferrer">
             Get the App
@@ -59,7 +59,7 @@ export function AppShell() {
   } else if (extension.state === 'missing' && !bannerDismissed) {
     banner = (
       <Banner
-        title="Play YouTube Music with the ReChord extension."
+        title="Play YouTube Music with the Music+ extension."
         detail="Playback, YouTube Music sign-in, Spotify and Discord need the extension. Addons and lyrics work without it."
         action={
           <PrefetchLink className={bannerButtonClass} to="/extension">

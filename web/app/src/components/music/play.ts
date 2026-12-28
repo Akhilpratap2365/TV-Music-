@@ -1,3 +1,4 @@
+import { matchToYouTube } from '@/data/spotify/api';
 import type { ArtistRef, MusicItem, Track } from '@/data/music/types';
 import type { QueueSource } from '@/playback/queue/timeline';
 import { usePlayer } from '@/state/player';
@@ -21,7 +22,28 @@ export function toTrack(item: Track | MusicItem, fallbackArtwork?: string | null
 /** One song on its own (Search, Home, a shelf): the queue is that song, then AutoPlay. */
 export function playTrack(item: Track | MusicItem, fallbackArtwork?: string | null, source?: QueueSource) {
   const track = toTrack(item, fallbackArtwork);
-  usePlayer.getState().playTrack(track, source ?? { title: track.title, type: 'other' });
+  const queueSource = source ?? { title: track.title, type: 'other' };
+  if (track.videoId.startsWith('apple:') || track.videoId.startsWith('spotify:')) {
+    void matchToYouTube({
+      id: track.videoId,
+      title: track.title,
+      artist: track.artists.map((a) => a.name).join(', '),
+      album: track.album?.name ?? null,
+      durationMs: (track.durationSec ?? 0) * 1000,
+      imageUrl: track.thumbnail,
+    })
+      .then((resolved) => {
+        if (resolved) {
+          usePlayer.getState().playTrack(
+            { ...resolved, thumbnail: track.thumbnail ?? resolved.thumbnail },
+            queueSource,
+          );
+        }
+      })
+      .catch(() => undefined);
+    return;
+  }
+  usePlayer.getState().playTrack(track, queueSource);
 }
 
 export interface ListContext {

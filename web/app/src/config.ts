@@ -7,7 +7,7 @@ export const config = {
   extensionFirefoxUrl: import.meta.env.VITE_EXTENSION_FIREFOX_URL || '/downloads/bitchord-extension-firefox.zip',
   /** The version the zips above hold, for the "update available" notice. */
   extensionManifestUrl: import.meta.env.VITE_EXTENSION_MANIFEST_URL || '/downloads/extension.json',
-  androidAppUrl: import.meta.env.VITE_ANDROID_APP_URL || 'https://github.com/dabestakoh/ReChord/releases/latest',
-  /** ReChord's Listen Together server. vite.config.ts refuses a production build without it. */
+  androidAppUrl: import.meta.env.VITE_ANDROID_APP_URL || 'https://github.com/Akhilpratap2365/TV-Music-/releases/latest',
+  /** Music+'s Listen Together server. vite.config.ts refuses a production build without it. */
   partyServerUrl: import.meta.env.VITE_PARTY_SERVER_URL ?? '',
 } as const;

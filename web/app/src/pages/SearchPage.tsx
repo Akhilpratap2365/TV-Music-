@@ -8,7 +8,9 @@ import { SearchField } from '@/components/music/SearchField';
 import { Shelves } from '@/components/music/ShelfView';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { EmptyState, LoadError, NeedsExtension } from '@/components/music/States';
+import { useAppleSearch } from '@/data/apple/catalog';
 import { useCategories, useSearch, useYouTubeReady } from '@/data/music/queries';
+import { sourceLabel, useMusicSource } from '@/state/source';
 import type { MusicItem, SearchResults, Shelf } from '@/data/music/types';
 import { SkeletonBlock, SkeletonLine } from '@/components/Skeleton';
 import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
@@ -108,7 +110,10 @@ function ResultsSkeleton() {
 }
 
 function Results({ query }: { query: string }) {
-  const search = useSearch(query);
+  const source = useMusicSource((s) => s.source);
+  const ytSearch = useSearch(source === 'apple' ? '' : query);
+  const appleSearch = useAppleSearch(query, source === 'apple');
+  const search = source === 'apple' ? appleSearch : ytSearch;
   if (search.isError) return <LoadError error={search.error} onRetry={() => void search.refetch()} />;
   if (!search.data) return <ResultsSkeleton />;
   const results = search.data;
@@ -151,8 +156,10 @@ function Landing() {
 /** Search (report §6): a sticky bar with the field, then categories or grouped results. */
 export default function SearchPage() {
   const { missing } = useYouTubeReady();
+  const source = useMusicSource((s) => s.source);
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
+  const placeholder = `Search ${sourceLabel(source)}…`;
 
   return (
     <>
@@ -162,9 +169,9 @@ export default function SearchPage() {
         the suggestions inside it could only blur the bar itself and showed the page underneath unblurred.
       */}
       <div className="sticky top-0 z-[calc(var(--z-default)+5)] flex justify-center px-(--body-gutter) py-3 before:absolute before:inset-0 before:-z-1 before:bg-header-material before:[backdrop-filter:saturate(180%)_blur(20px)]">
-        <SearchField initial={query} onSearch={(q) => setParams(q ? { q } : {})} />
+        <SearchField initial={query} placeholder={placeholder} onSearch={(q) => setParams(q ? { q } : {})} />
       </div>
-      {missing ? <NeedsExtension what="and search YouTube Music" /> : query ? <Results query={query} /> : <Landing />}
+      {missing ? <NeedsExtension what={`and search ${sourceLabel(source)}`} /> : query ? <Results query={query} /> : <Landing />}
     </>
   );
 }

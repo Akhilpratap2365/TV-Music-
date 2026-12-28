@@ -276,3 +276,28 @@
   --systemQuaternary: #ffffff2e;
   --systemQuinary: #ffffff1a;
 }
+
+/* ---- Max Liquid Glass (default ON, toggleable in Settings -> Appearance) ---- */
+:root[data-liquid-glass='max'] {
+  --glassMaterialBackground: #f6f7fb70;
+  --glassMaterialShadowColor: #00000024;
+  --glassMaterialInnerStroke: #ffffff;
+  --glassMaterialInnerStrokeAlpha: 0.45;
+  --glassMaterialBackdropFilter: saturate(240%) blur(28px);
+  --systemStandardThinMaterialSover: #f6f7fb66;
+  --systemStandardThickMaterialSover: #f6f7fb99;
+  --systemHeaderMaterialSover: #ffffff99;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-liquid-glass='max'] {
+    --glassMaterialBackground: #1c1d2478;
+    --glassMaterialShadowColor: #00000059;
+    --glassMaterialInnerStroke: #ffffff;
+    --glassMaterialInnerStrokeAlpha: 0.24;
+    --glassMaterialBackdropFilter: saturate(240%) blur(28px);
+    --systemStandardThinMaterialSover: #1f20286b;
+    --systemStandardThickMaterialSover: #1d1e269e;
+    --systemHeaderMaterialSover: #18192099;
+  }
+}
