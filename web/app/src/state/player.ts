@@ -20,6 +20,7 @@ import {
   userQueueInsertionIndex,
   type QueueEntry,
   type QueueSource,
+  type QueueTier,
 } from '@/playback/queue/timeline';
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, StreamStats, YouTubeEngine } from '@/playback/youtube/engine';
