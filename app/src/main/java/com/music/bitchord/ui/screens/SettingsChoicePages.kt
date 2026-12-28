@@ -456,6 +456,28 @@ internal fun StorageSettingsSection(
                 },
             )
         }
+        row("Clear All Cache", "cache", "storage", "artwork", "songs", "free space") {
+            SettingsRow(
+                icon = SfIcons.DeleteSweep,
+                title = "Clear All Cache",
+                subtitle = "Clear cached songs, artwork thumbnails, and temporary files",
+                onClick = {
+                    AudioCache.clear()
+                    runCatching {
+                        val loader = SingletonImageLoader.get(context)
+                        loader.memoryCache?.clear()
+                        loader.diskCache?.clear()
+                    }
+                    runCatching {
+                        context.cacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+                    }
+                    runCatching {
+                        context.externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+                    }
+                    Toast.makeText(context, "All cache cleared", Toast.LENGTH_SHORT).show()
+                },
+            )
+        }
     }
 }
 

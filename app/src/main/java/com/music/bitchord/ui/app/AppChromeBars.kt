@@ -516,14 +516,17 @@ private fun AppTopBarActions(
                 )
             }
             }
-            IconButton(
-                onClick = { shell.selectedTab = TAB_REMOTE },
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Tv,
-                    contentDescription = if (remoteState.connected) "TV Connected" else "Connect TV",
-                    tint = if (remoteState.connected) Color(0xFF30D158) else MaterialTheme.colorScheme.onSurface,
-                )
+            val tvRemoteEnabled by AppSettings.tvRemoteEnabled.collectAsStateWithLifecycle()
+            if (tvRemoteEnabled) {
+                IconButton(
+                    onClick = { shell.selectedTab = TAB_REMOTE },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tv,
+                        contentDescription = if (remoteState.connected) "TV Connected" else "Connect TV",
+                        tint = if (remoteState.connected) Color(0xFF30D158) else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
         if (flags.showHistory) {
@@ -920,21 +923,21 @@ internal fun buildBottomTabs(
     libraryLabel: String,
     localMusicLabel: String,
     searchLabel: String,
-): List<BottomTab> = if (localOnly) {
-    listOf(
-        BottomTab(localMusicLabel, Icons.Rounded.LibraryMusic),
-        BottomTab(libraryLabel, BitChordIcons.TabLibrary),
-        BottomTab(searchLabel, BitChordIcons.TabSearch),
-        BottomTab("Remote", Icons.Rounded.Tv),
-    )
-} else {
-    listOf(
-        BottomTab(homeLabel, BitChordIcons.Home),
-        BottomTab(libraryLabel, BitChordIcons.TabLibrary),
-        BottomTab(localMusicLabel, Icons.Rounded.LibraryMusic),
-        BottomTab(searchLabel, BitChordIcons.TabSearch),
-        BottomTab("Remote", Icons.Rounded.Tv),
-    )
+    showRemote: Boolean = false,
+): List<BottomTab> = buildList {
+    if (localOnly) {
+        add(BottomTab(localMusicLabel, Icons.Rounded.LibraryMusic))
+        add(BottomTab(libraryLabel, BitChordIcons.TabLibrary))
+        add(BottomTab(searchLabel, BitChordIcons.TabSearch))
+    } else {
+        add(BottomTab(homeLabel, BitChordIcons.Home))
+        add(BottomTab(libraryLabel, BitChordIcons.TabLibrary))
+        add(BottomTab(localMusicLabel, Icons.Rounded.LibraryMusic))
+        add(BottomTab(searchLabel, BitChordIcons.TabSearch))
+    }
+    if (showRemote) {
+        add(BottomTab("Remote", Icons.Rounded.Tv))
+    }
 }
 
 internal suspend fun LazyListState.scrollToTopEased() {

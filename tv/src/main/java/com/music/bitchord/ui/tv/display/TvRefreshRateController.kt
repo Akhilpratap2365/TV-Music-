@@ -20,7 +20,7 @@ object TvRefreshRateController {
     private val _capabilities = MutableStateFlow(TvDisplayCapabilities())
     val capabilities: StateFlow<TvDisplayCapabilities> = _capabilities.asStateFlow()
 
-    private val _preference = MutableStateFlow(TvRefreshRatePreference.MEMC_72)
+    private val _preference = MutableStateFlow(TvRefreshRatePreference.ULTRA_120)
     val preference: StateFlow<TvRefreshRatePreference> = _preference.asStateFlow()
 
     private var displayManager: DisplayManager? = null
@@ -29,6 +29,14 @@ object TvRefreshRateController {
     private var attachedActivity: WeakReference<Activity>? = null
     private var highMotionActive: Boolean = false
 
+    private fun currentDisplayFor(activity: Activity): Display? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            activity.display
+        } else {
+            @Suppress("DEPRECATION")
+            activity.windowManager.defaultDisplay
+        }
+
     /**
      * Idempotently attaches to [activity]: unregisters any prior DisplayListener before
      * registering a new one so repeated attach calls never leak listeners.
@@ -36,12 +44,7 @@ object TvRefreshRateController {
     @Synchronized
     fun attach(activity: Activity) {
         val dm = activity.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
-        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            activity.display
-        } else {
-            @Suppress("DEPRECATION")
-            activity.windowManager.defaultDisplay
-        }
+        val display = currentDisplayFor(activity)
         val targetDisplayId = display?.displayId
 
         displayListener?.let { existing ->
@@ -60,6 +63,15 @@ object TvRefreshRateController {
         _preference.value = pref
         applyToWindow(activity, pref, highMotionActive)
 
+        // Ensure SurfaceFlinger receives the mode request once the DecorView is attached to the display.
+        activity.window?.decorView?.post {
+            val act = attachedActivity?.get() ?: return@post
+            if (!act.isFinishing && !act.isDestroyed) {
+                updateCapabilities(currentDisplayFor(act))
+                applyToWindow(act, _preference.value, highMotionActive)
+            }
+        }
+
         if (dm != null) {
             val listener = object : DisplayManager.DisplayListener {
                 override fun onDisplayAdded(displayId: Int) {}
@@ -68,9 +80,6 @@ object TvRefreshRateController {
                     if (registeredDisplayId == null || displayId == registeredDisplayId) {
                         val currentDisplay = dm.getDisplay(displayId) ?: display
                         updateCapabilities(currentDisplay)
-                        attachedActivity?.get()?.let { act ->
-                            applyToWindow(act, _preference.value, highMotionActive)
-                        }
                     }
                 }
             }
@@ -96,14 +105,36 @@ object TvRefreshRateController {
         Log.d(
             TAG,
             "Active TV Display: ${caps.currentPhysicalWidth}x${caps.currentPhysicalHeight} @ ${caps.actualRefreshRateHz} Hz " +
-                "(4K=${caps.is4kSupported}, range=${caps.minSupportedRefreshRateHz}..${caps.maxSupportedRefreshRateHz} Hz, 120Hz=${caps.is120HzSupported})",
+                "(4K=${caps.is4kSupported}, range=${caps.minSupportedRefreshRateHz}..${caps.maxSupportedRefreshRateHz} Hz, " +
+                "120Hz=${caps.is120HzSupported}, mode120=${caps.compatible120ModeId}, mode60=${caps.compatible60ModeId})",
         )
+    }
+
+    /**
+     * Re-asserts the preferred display mode when the TV window regains focus (e.g. after returning
+     * from launcher/screensaver) without causing unnecessary mode switches if already matched.
+     */
+    fun reapply(activity: Activity) {
+        val display = currentDisplayFor(activity)
+        updateCapabilities(display)
+        applyToWindow(activity, _preference.value, highMotionActive, skipIfMatched = true)
     }
 
     fun setPreference(activity: Activity, preference: TvRefreshRatePreference) {
         _preference.value = preference
         TvSettings.setTvRefreshRate(preference.name)
+        updateCapabilities(currentDisplayFor(activity))
         applyToWindow(activity, preference, highMotionActive)
+        // Poll display mode briefly after switching so the UI reflects the actual hardware Hz
+        // even on TVs whose DisplayListener fires late or coalesces events.
+        activity.window?.decorView?.postDelayed(
+            {
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    updateCapabilities(currentDisplayFor(activity))
+                }
+            },
+            350L,
+        )
     }
 
     /**
@@ -128,13 +159,21 @@ object TvRefreshRateController {
     }
 
     /**
-     * Applies display mode and refresh rate preferences using supported standard Android
-     * WindowManager.LayoutParams APIs (zero hidden-method reflection) while strictly respecting
-     * native 4K resolution and actual hardware refresh capabilities.
+     * Applies display mode and refresh rate preferences using standard Android WindowManager
+     * and View frame-rate APIs (zero hidden-method reflection) while respecting actual hardware
+     * capabilities so 120 Hz and 60 Hz switching takes effect on the TV panel.
      */
-    private fun applyToWindow(activity: Activity, pref: TvRefreshRatePreference, highMotion: Boolean) {
+    private fun applyToWindow(
+        activity: Activity,
+        pref: TvRefreshRatePreference,
+        highMotion: Boolean,
+        skipIfMatched: Boolean = false,
+    ) {
         try {
             val window = activity.window ?: return
+            if (_capabilities.value.supportedModes.isEmpty()) {
+                updateCapabilities(currentDisplayFor(activity))
+            }
             val lp = window.attributes ?: WindowManager.LayoutParams()
             val caps = _capabilities.value
 
@@ -158,10 +197,6 @@ object TvRefreshRateController {
                 }
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                lp.preferredDisplayModeId = targetModeId
-            }
-
             val targetRateHz = when (pref) {
                 TvRefreshRatePreference.MEMC_72 -> {
                     if (highMotion) clampRate(72.0f, caps) else 0.0f
@@ -173,13 +208,31 @@ object TvRefreshRateController {
                 TvRefreshRatePreference.SYSTEM_AUTO -> 0.0f
             }
 
+            val modeAlreadyMatched = targetModeId != 0 && caps.currentModeId == targetModeId
+            if (skipIfMatched && modeAlreadyMatched &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                lp.preferredDisplayModeId == targetModeId
+            ) {
+                return
+            }
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                lp.preferredDisplayModeId = targetModeId
                 @Suppress("DEPRECATION")
                 lp.preferredRefreshRate = targetRateHz
             }
 
             window.attributes = lp
-            Log.d(TAG, "Applied display settings: mode=$targetModeId, rate=${targetRateHz}Hz, pref=$pref, highMotion=$highMotion")
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                window.decorView.requestedFrameRate = if (targetRateHz > 0f) targetRateHz else 0f
+            }
+
+            Log.d(
+                TAG,
+                "Applied display settings: mode=$targetModeId (current=${caps.currentModeId}), " +
+                    "rate=${targetRateHz}Hz, pref=$pref, highMotion=$highMotion",
+            )
         } catch (e: Exception) {
             Log.w(TAG, "Failed to apply display mode to window", e)
         }

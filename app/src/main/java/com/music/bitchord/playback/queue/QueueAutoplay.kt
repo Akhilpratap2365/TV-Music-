@@ -113,6 +113,11 @@ internal fun SessionQueue.loadAutoplayForCurrentTrack() {
     if (boundedContextWindow != null && !boundedAutoplayEligible(exoPlayer)) {
         return
     }
+    if (boundedContextWindow == null) {
+        val hasUpcomingPlaylistTracks = (exoPlayer.currentMediaItemIndex + 1 until exoPlayer.mediaItemCount)
+            .any { !exoPlayer.getMediaItemAt(it).fromAutoplay }
+        if (hasUpcomingPlaylistTracks) return
+    }
     val current = exoPlayer.currentMediaItem?.toSong() ?: return
     if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory += current
     // In a party the server's queue is the one being topped up, and this

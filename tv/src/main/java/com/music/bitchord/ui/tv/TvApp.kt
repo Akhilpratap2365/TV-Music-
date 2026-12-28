@@ -742,16 +742,23 @@ private fun Modifier.tvCanvas(artworkUrl: String?): Modifier {
         val baseGradient = Brush.verticalGradient(listOf(top, bottom))
         val radialCenter = Offset(size.width * 0.5f, -size.height * 0.15f)
         val radialRadius = (size.width * 0.75f).coerceAtLeast(1f)
+        var cachedTint = Color.Unspecified
+        var cachedRadial: Brush? = null
         onDrawBehind {
             drawRect(baseGradient)
             if (tintsCanvas) {
-                drawRect(
+                val currentTint = tint.value
+                val radial = if (cachedRadial != null && cachedTint == currentTint) {
+                    cachedRadial!!
+                } else {
+                    cachedTint = currentTint
                     Brush.radialGradient(
-                        colors = listOf(tint.value.copy(alpha = 0.55f), Color.Transparent),
+                        colors = listOf(currentTint.copy(alpha = 0.55f), Color.Transparent),
                         center = radialCenter,
                         radius = radialRadius,
-                    ),
-                )
+                    ).also { cachedRadial = it }
+                }
+                drawRect(radial)
             }
         }
     }

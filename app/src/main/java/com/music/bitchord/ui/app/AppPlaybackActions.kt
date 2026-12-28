@@ -312,13 +312,16 @@ internal class AppPlaybackActions(
         scope.launch {
             if (refusedByHost()) return@launch
             val c = controller ?: return@launch
+            val requestGen = shell.playRequestGeneration
             val tappedSong = songs.getOrNull(index)
+            val isSpotifyQueue = tappedSong != null && com.music.bitchord.data.spotify.SpotifyAppRepository.isSpotifySong(tappedSong)
+            val isAppleQueue = tappedSong != null && com.music.bitchord.data.apple.AppleMusicAppRepository.isAppleSong(tappedSong)
             val (resolvedSongs, resolvedIndex) = when {
-                tappedSong != null && com.music.bitchord.data.spotify.SpotifyAppRepository.isSpotifySong(tappedSong) -> {
+                isSpotifyQueue -> {
                     com.music.bitchord.data.spotify.SpotifyAppRepository.recordPlayed(tappedSong)
                     com.music.bitchord.data.spotify.SpotifyAppRepository.resolvePlayableQueue(songs, index)
                 }
-                tappedSong != null && com.music.bitchord.data.apple.AppleMusicAppRepository.isAppleSong(tappedSong) -> {
+                isAppleQueue -> {
                     com.music.bitchord.data.apple.AppleMusicAppRepository.recordPlayed(tappedSong)
                     com.music.bitchord.data.apple.AppleMusicAppRepository.resolvePlayableQueue(songs, index)
                 }
@@ -349,7 +352,8 @@ internal class AppPlaybackActions(
                 )
                 c.playSongs(timeline, 0)
             } else {
-                val bounded = boundedContext || resolvedSongs.size > BoundedQueuePlanner.MAX_PHYSICAL_CONTEXT
+                val isExternalPlaylist = isSpotifyQueue || isAppleQueue
+                val bounded = !isExternalPlaylist && (boundedContext || resolvedSongs.size > BoundedQueuePlanner.MAX_PHYSICAL_CONTEXT)
                 if (bounded && !CastController.state.value.casting) {
                     c.playBoundedContext(resolvedSongs, resolvedIndex, source, continuationToken)
                 } else {
@@ -361,6 +365,36 @@ internal class AppPlaybackActions(
                         contextSource = source,
                     )
                     c.playSongs(result.timeline, result.startIndex)
+                    if (isExternalPlaylist && songs.size > index + 4) {
+                        scope.launch {
+                            val appendBatch: suspend (List<Song>) -> Unit = { batch ->
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                    if (shell.playRequestGeneration != requestGen) return@withContext
+                                    val activeController = controller ?: return@withContext
+                                    val insertAt = (0 until activeController.mediaItemCount)
+                                        .firstOrNull { activeController.getMediaItemAt(it).fromAutoplay }
+                                        ?: activeController.mediaItemCount
+                                    val items = batch.map { song ->
+                                        song.copy(playbackSource = source.title, playbackSourceType = source.type, playbackSourceId = source.id).asQueueEntry(QueueTier.CONTEXT).toMediaItem()
+                                    }
+                                    activeController.addMediaItems(insertAt, items)
+                                }
+                            }
+                            if (isSpotifyQueue) {
+                                com.music.bitchord.data.spotify.SpotifyAppRepository.resolveRemainingPlayableSongs(
+                                    songs = songs,
+                                    startIndex = index,
+                                    onBatchResolved = appendBatch,
+                                )
+                            } else {
+                                com.music.bitchord.data.apple.AppleMusicAppRepository.resolveRemainingPlayableSongs(
+                                    songs = songs,
+                                    startIndex = index,
+                                    onBatchResolved = appendBatch,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

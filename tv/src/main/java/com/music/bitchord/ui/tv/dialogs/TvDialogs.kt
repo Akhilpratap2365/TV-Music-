@@ -1494,7 +1494,9 @@ fun TvRefreshRateDialog(onDismiss: () -> Unit) {
     TvDialog(
         title = "Refresh Rate",
         message = "Now ${capabilities.currentPhysicalWidth} × ${capabilities.currentPhysicalHeight} at " +
-            String.format(java.util.Locale.US, "%.0f Hz", capabilities.actualRefreshRateHz),
+            String.format(java.util.Locale.US, "%.0f Hz", capabilities.actualRefreshRateHz) +
+            " · Panel max " +
+            String.format(java.util.Locale.US, "%.0f Hz", capabilities.maxSupportedRefreshRateHz),
         onDismissRequest = onDismiss,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {

@@ -1152,6 +1152,8 @@ fun NowPlayingScreen(
     previewNativeAspectArtwork: Boolean? = null,
     previewPlayerTheme: PlayerTheme? = null,
     wantsPlayback: Boolean = isPlaying,
+    onTvVolumeDown: (() -> Unit)? = null,
+    onTvVolumeUp: (() -> Unit)? = null,
 ) {
     NowPlayingScreenBody(
         NowPlayingArgs(
@@ -1233,6 +1235,8 @@ fun NowPlayingScreen(
             previewNativeAspectArtwork = previewNativeAspectArtwork,
             previewPlayerTheme = previewPlayerTheme,
             wantsPlayback = wantsPlayback,
+            onTvVolumeDown = onTvVolumeDown,
+            onTvVolumeUp = onTvVolumeUp,
         ),
     )
 }
@@ -1316,6 +1320,8 @@ private class NowPlayingArgs(
     val previewNativeAspectArtwork: Boolean?,
     val previewPlayerTheme: PlayerTheme?,
     val wantsPlayback: Boolean,
+    val onTvVolumeDown: (() -> Unit)?,
+    val onTvVolumeUp: (() -> Unit)?,
 )
 
 private class NowPlayingModals {
@@ -3236,8 +3242,14 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                             }
                         }
                     },
-                    volume = if (hideVolumeBar) null else {
-                        { VolumeRow({ volume.level.value }, onVolumeChange, onVolumeChangeFinished) }
+                    volume = when {
+                        args.onTvVolumeDown != null && args.onTvVolumeUp != null -> {
+                            { TvRemoteVolumeRow(args.onTvVolumeDown, args.onTvVolumeUp) }
+                        }
+                        hideVolumeBar -> null
+                        else -> {
+                            { VolumeRow({ volume.level.value }, onVolumeChange, onVolumeChangeFinished) }
+                        }
                     },
                     quality = { PlaybackQualityLabel(song = song, isLoading = isLoading, reserveSpace = true) },
                     bestPart = { BestPartPill(song, position, null, onSeek, overlayOpen = { overlayOpen.value }) },
@@ -3564,15 +3576,19 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                                     animationsActive = !panelOpen,
                                 )
                             },
-                            volume = if (hideVolumeBar) {
-                                null
-                            } else {
-                                {
-                                    VolumeRow(
-                                        value = { volume.level.value },
-                                        onValueChange = onVolumeChange,
-                                        onValueChangeFinished = onVolumeChangeFinished,
-                                    )
+                            volume = when {
+                                args.onTvVolumeDown != null && args.onTvVolumeUp != null -> {
+                                    { TvRemoteVolumeRow(args.onTvVolumeDown, args.onTvVolumeUp) }
+                                }
+                                hideVolumeBar -> null
+                                else -> {
+                                    {
+                                        VolumeRow(
+                                            value = { volume.level.value },
+                                            onValueChange = onVolumeChange,
+                                            onValueChangeFinished = onVolumeChangeFinished,
+                                        )
+                                    }
                                 }
                             },
                             nerdStats = if (showNerdStats) {
@@ -5532,7 +5548,8 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                                 (!spotifyCanvasPresentation || spotifyCanvasControlsOpen || mixing),
                         )
                     }
-                    if (!hideVolumeBar) {
+                    val hasTvVolume = args.onTvVolumeDown != null && args.onTvVolumeUp != null
+                    if (hasTvVolume || !hideVolumeBar) {
                         // The transport rides midway between the two blocks it
                         // separates: the scrubber above it, and the volume bar and
                         // toggle row below, which sit close enough together to read
@@ -5542,11 +5559,18 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                         Spacer(Modifier.height(transportTopGap + controlSpread / 2))
                         transport()
                         Spacer(Modifier.height(transportBottomGap + controlSpread / 2))
-                        VolumeRow(
-                            value = { volume.level.value },
-                            onValueChange = onVolumeChange,
-                            onValueChangeFinished = onVolumeChangeFinished,
-                        )
+                        if (hasTvVolume) {
+                            TvRemoteVolumeRow(
+                                onVolumeDown = args.onTvVolumeDown!!,
+                                onVolumeUp = args.onTvVolumeUp!!,
+                            )
+                        } else {
+                            VolumeRow(
+                                value = { volume.level.value },
+                                onValueChange = onVolumeChange,
+                                onValueChangeFinished = onVolumeChangeFinished,
+                            )
+                        }
                         // The volume slider already has 13dp below its drawn track.
                         // Balance that invisible inset with the caption gap below the icons.
                         Spacer(Modifier.height(volumeBottomGap))

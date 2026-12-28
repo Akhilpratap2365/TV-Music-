@@ -34,8 +34,8 @@ object TvDisplayCapabilitiesReader {
             )
         }
 
-        // Always prioritize native 4K (3840x2160) or the display's highest physical resolution
-        // so 4K QLED TVs never drop down to 1080p.
+        // Prioritize native 4K (3840x2160) or the display's highest physical resolution for 60Hz/Auto,
+        // while allowing 120Hz HSR/DLG modes (e.g. 1080p@120Hz or 1440p@120Hz) when 4K@120Hz isn't exposed.
         val maxPixelCount = supportedModes.maxOfOrNull { it.physicalWidth.toLong() * it.physicalHeight.toLong() }
             ?: (currentWidth.toLong() * currentHeight.toLong())
         val highestResModes = supportedModes.filter {
@@ -50,7 +50,6 @@ object TvDisplayCapabilitiesReader {
             .minByOrNull { abs(it.refreshRate - 60.0f) }
             ?: native4kModes.maxByOrNull { it.refreshRate }
 
-        // Select 60 Hz, 72 Hz, and 120 Hz strictly from the highest native resolution first
         val mode60 = highestResModes
             .filter { abs(it.refreshRate - 60.0f) <= TOLERANCE_HZ || abs(it.refreshRate - 59.94f) <= TOLERANCE_HZ }
             .minByOrNull { abs(it.refreshRate - 60.0f) }
@@ -64,24 +63,39 @@ object TvDisplayCapabilitiesReader {
             ?: highestResModes.firstOrNull { mode ->
                 mode.alternativeRefreshRates.any { abs(it - 72.0f) <= TOLERANCE_HZ }
             }
+            ?: supportedModes
+                .filter { abs(it.refreshRate - 72.0f) <= TOLERANCE_HZ }
+                .maxByOrNull { it.physicalWidth.toLong() * it.physicalHeight.toLong() }
 
+        // Prefer native 4K @ 120Hz first; if the TV exposes 120Hz via 1440p/1080p DLG/HSR modes,
+        // pick the highest-resolution 120Hz mode so Ultra 120 Hz actually switches the panel.
         val mode120 = highestResModes
             .filter { it.refreshRate >= 119.0f || abs(it.refreshRate - 120.0f) <= TOLERANCE_HZ || abs(it.refreshRate - 119.88f) <= TOLERANCE_HZ }
             .minByOrNull { abs(it.refreshRate - 120.0f) }
             ?: highestResModes.firstOrNull { mode ->
                 mode.alternativeRefreshRates.any { it >= 119.0f }
             }
+            ?: supportedModes
+                .filter { it.refreshRate >= 119.0f || abs(it.refreshRate - 120.0f) <= TOLERANCE_HZ || abs(it.refreshRate - 119.88f) <= TOLERANCE_HZ }
+                .sortedWith(
+                    compareByDescending<TvDisplayMode> { it.physicalWidth.toLong() * it.physicalHeight.toLong() }
+                        .thenBy { abs(it.refreshRate - 120.0f) },
+                )
+                .firstOrNull()
+            ?: supportedModes
+                .filter { mode -> mode.alternativeRefreshRates.any { it >= 119.0f } }
+                .maxByOrNull { it.physicalWidth.toLong() * it.physicalHeight.toLong() }
 
-        // Compute actual hardware min/max refresh rates at native resolution
-        val allNativeRates = buildList {
-            highestResModes.forEach { mode ->
+        // Compute actual hardware min/max refresh rates across all supported modes
+        val allSupportedRates = buildList {
+            supportedModes.forEach { mode ->
                 if (mode.refreshRate > 0f) add(mode.refreshRate)
                 mode.alternativeRefreshRates.filter { it > 0f }.forEach(::add)
             }
             if (isEmpty() && currentRefreshRate > 0f) add(currentRefreshRate)
         }
-        val minSupportedRate = allNativeRates.minOrNull() ?: currentRefreshRate
-        val maxSupportedRate = allNativeRates.maxOrNull() ?: currentRefreshRate
+        val minSupportedRate = allSupportedRates.minOrNull() ?: currentRefreshRate
+        val maxSupportedRate = allSupportedRates.maxOrNull() ?: currentRefreshRate
 
         val canSwitchSeamlessly = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             currentMode.alternativeRefreshRates.any { it >= 119.0f } ||

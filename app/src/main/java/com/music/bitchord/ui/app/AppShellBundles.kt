@@ -113,13 +113,20 @@ internal fun rememberAppShellLabels(
     val openedFile = stringResource(R.string.opened_file)
     val hostOnlyMessage = stringResource(R.string.listen_together_host_only_notice)
     val removedFromCacheMessage = stringResource(R.string.removed_from_cache)
-    val visibleTabIds = remember(localOnly) {
-        if (localOnly) listOf(TAB_LOCAL, TAB_LIBRARY, TAB_SEARCH, TAB_REMOTE)
-        else listOf(TAB_HOME, TAB_LIBRARY, TAB_LOCAL, TAB_SEARCH, TAB_REMOTE)
+    val tvRemoteEnabled by com.music.bitchord.data.settings.AppSettings.tvRemoteEnabled.collectAsStateWithLifecycle()
+    val visibleTabIds = remember(localOnly, tvRemoteEnabled) {
+        buildList {
+            if (localOnly) {
+                add(TAB_LOCAL); add(TAB_LIBRARY); add(TAB_SEARCH)
+            } else {
+                add(TAB_HOME); add(TAB_LIBRARY); add(TAB_LOCAL); add(TAB_SEARCH)
+            }
+            if (tvRemoteEnabled) add(TAB_REMOTE)
+        }
     }
     val selectedBarIndex = visibleTabIds.indexOf(selectedTab).coerceAtLeast(0)
-    val tabs = remember(localOnly, home, library, localMusic, search) {
-        buildBottomTabs(localOnly, home, library, localMusic, search)
+    val tabs = remember(localOnly, tvRemoteEnabled, home, library, localMusic, search) {
+        buildBottomTabs(localOnly, home, library, localMusic, search, showRemote = tvRemoteEnabled)
     }
     return AppShellLabels(
         home = home,

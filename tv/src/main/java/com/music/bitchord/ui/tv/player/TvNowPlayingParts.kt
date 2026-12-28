@@ -274,18 +274,26 @@ private fun TvLyricsPane(
             .graphicsLayer {
                 compositingStrategy = if (underControls > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
             }
-            .drawWithContent {
-                drawContent()
-                if (underControls > 0f) {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to Color.Black,
-                            0.56f to Color.Black,
-                            0.74f to Color.Black.copy(alpha = 1f - underControls),
-                            1f to Color.Black.copy(alpha = 1f - underControls),
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
+            .drawWithCache {
+                var cachedAlpha = -1f
+                var cachedFade: Brush? = null
+                onDrawWithContent {
+                    drawContent()
+                    if (underControls > 0f) {
+                        val edgeAlpha = (1f - underControls).coerceIn(0f, 1f)
+                        val fadeBrush = if (cachedFade != null && cachedAlpha == edgeAlpha) {
+                            cachedFade!!
+                        } else {
+                            cachedAlpha = edgeAlpha
+                            Brush.verticalGradient(
+                                0f to Color.Black,
+                                0.56f to Color.Black,
+                                0.74f to Color.Black.copy(alpha = edgeAlpha),
+                                1f to Color.Black.copy(alpha = edgeAlpha),
+                            ).also { cachedFade = it }
+                        }
+                        drawRect(brush = fadeBrush, blendMode = BlendMode.DstIn)
+                    }
                 }
             },
     ) {
@@ -432,7 +440,7 @@ internal fun TvNowPlayingStage(
                     scaleY = scale
                     translationX = lerp(0f, (sideStart - centredX).toPx(), s)
                     translationY = lerp(0f, (sideY - centredY).toPx(), s)
-                    shadowElevation = 29.dp.toPx()
+                    shadowElevation = 16.dp.toPx()
                     this.shape = shape
                     clip = true
                 },
@@ -1149,12 +1157,13 @@ private fun TvScrubber(
     val focused by interaction.collectIsFocusedAsState()
     var hadFocus by remember { mutableStateOf(false) }
     val frame = remember { mutableLongStateOf(0L) }
-    // Throttled to ~10 Hz (100 ms): eliminates 60-72 fps Choreographer wakeups on TV while keeping scrub bar smooth.
-    LaunchedEffect(isPlaying) {
+    // Smooth 30 Hz glide while focused for fluid scrubbing; low-power 8 Hz when unfocused.
+    LaunchedEffect(isPlaying, focused) {
         if (!isPlaying) return@LaunchedEffect
+        val stepMs = if (focused) 33L else 120L
         while (isActive) {
             frame.longValue = System.nanoTime()
-            delay(100L)
+            delay(stepMs)
         }
     }
     val thicknessState = animateDpAsState(if (focused) 6.dp else 4.dp, tween(160), label = "scrubThickness")

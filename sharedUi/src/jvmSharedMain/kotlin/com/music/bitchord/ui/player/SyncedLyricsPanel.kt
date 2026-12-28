@@ -41,6 +41,7 @@ fun SyncedLyricsPanel(
         onRevealControls = {},
         onHideControls = {},
         centerFocus = centerFocus,
+        tvOptimized = true,
         modifier = modifier,
     )
 }

@@ -459,6 +459,8 @@ internal fun AppNowPlayingContent(
         NowPlayingScreen(
         song = displayedSong.withLocalAlbumIdIfNeeded(),
         wantsPlayback = if (tvRemoteState.connected) tvRemoteState.isPlaying else (controller?.playWhenReady ?: player.isPlaying),
+        onTvVolumeDown = if (tvRemoteState.connected) ({ TvRemoteClient.sendAction("vol_down") }) else null,
+        onTvVolumeUp = if (tvRemoteState.connected) ({ TvRemoteClient.sendAction("vol_up") }) else null,
         companionVideoId = activeCompanionId,
         layout = effectiveNowPlayingLayout(
             savedLayout = nowPlayingLayout,

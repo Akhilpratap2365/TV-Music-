@@ -28,7 +28,14 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import coil3.SingletonImageLoader
+import com.music.bitchord.playback.AudioCache
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -142,6 +149,9 @@ fun TvSettingsScreen(
     val reduceTransparency by AppSettings.reduceDynamicBlur.collectAsState()
 
     var blurb by remember { mutableStateOf(DefaultBlurb) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var cacheStatus by remember { mutableStateOf("Tap to clear") }
     var sheet by remember { mutableStateOf<SettingsSheet?>(null) }
     val update by AppUpdateChecker.available.collectAsState()
 
@@ -529,6 +539,34 @@ fun TvSettingsScreen(
             }
 
             item { TvListHeader("General") }
+            item {
+                TvListRow(
+                    title = "Clear Cache",
+                    value = cacheStatus,
+                    onFocused = { blurb = "Clears cached audio streams, artwork thumbnails, and temporary files to free up storage on your TV." },
+                    onClick = {
+                        if (cacheStatus == "Clearing…") return@TvListRow
+                        cacheStatus = "Clearing…"
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                runCatching { AudioCache.clear() }
+                                runCatching {
+                                    val loader = SingletonImageLoader.get(context)
+                                    loader.memoryCache?.clear()
+                                    loader.diskCache?.clear()
+                                }
+                                runCatching {
+                                    context.cacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+                                }
+                                runCatching {
+                                    context.externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+                                }
+                            }
+                            cacheStatus = "Cleared"
+                        }
+                    },
+                )
+            }
             if (update != null) {
                 item {
                     TvListRow(

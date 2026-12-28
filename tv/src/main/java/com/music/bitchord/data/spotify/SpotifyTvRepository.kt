@@ -657,6 +657,37 @@ object SpotifyTvRepository {
             resolved to 0
         }
 
+    /**
+     * Resolves the remaining playlist songs after the initial fast-start window
+     * in batches so the full user playlist queues up in order without stalling start.
+     */
+    suspend fun resolveRemainingPlayableSongs(
+        songs: List<Song>,
+        startIndex: Int,
+        initialWindow: Int = 4,
+        onBatchResolved: suspend (List<Song>) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        if (songs.isEmpty()) return@withContext
+        val safeStart = startIndex.coerceIn(0, songs.lastIndex)
+        val tailStart = (safeStart + initialWindow).coerceAtMost(songs.size)
+        if (tailStart >= songs.size) return@withContext
+        val remaining = songs.subList(tailStart, (tailStart + 200).coerceAtMost(songs.size))
+        val gate = Semaphore(6)
+        remaining.chunked(6).forEach { batch ->
+            val resolvedBatch = coroutineScope {
+                batch.map { song ->
+                    async {
+                        if (!isSpotifySong(song)) return@async song
+                        gate.withPermit { resolveSingleSongInternal(song) }
+                    }
+                }.awaitAll()
+            }.filterNotNull()
+            if (resolvedBatch.isNotEmpty()) {
+                onBatchResolved(resolvedBatch)
+            }
+        }
+    }
+
     suspend fun resolveSingleSong(song: Song): Song? = withContext(Dispatchers.IO) {
         recordPlayed(song)
         resolveSingleSongInternal(song)

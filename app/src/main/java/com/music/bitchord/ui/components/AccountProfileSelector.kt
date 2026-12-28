@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.Switch
+import androidx.compose.ui.platform.LocalContext
+import com.music.bitchord.remote.TvRemoteClient
 import com.music.bitchord.ui.icons.SfIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +71,9 @@ fun AccountProfileSelector(
     modifier: Modifier = Modifier,
 ) {
     var managing by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val tvRemoteEnabled by AppSettings.tvRemoteEnabled.collectAsStateWithLifecycle()
     val shape = MaterialTheme.shapes.extraLarge
     val surface = MaterialTheme.colorScheme.surface
     val dark = surface.luminance() < 0.5f
@@ -140,6 +146,17 @@ fun AccountProfileSelector(
                 }
                 item { SelectorAction(SfIcons.Add, stringResource(R.string.add_account), onClick = onAddAccount) }
                 item { SelectorAction(SfIcons.Close, stringResource(R.string.manage_accounts)) { managing = !managing } }
+                item {
+                    SelectorToggle(
+                        icon = Icons.Rounded.Tv,
+                        label = "TV Remote",
+                        checked = tvRemoteEnabled,
+                        onCheckedChange = { enabled ->
+                            AppSettings.setTvRemoteEnabled(enabled)
+                            if (!enabled) TvRemoteClient.disconnect(context)
+                        },
+                    )
+                }
                 item { SelectorAction(SfIcons.Settings, stringResource(R.string.settings), onClick = onOpenSettings) }
             }
         }
@@ -175,5 +192,29 @@ fun AccountProfileSelector(
         // In the avatars' column, so the labels line up with the names above.
         Box(Modifier.width(38.dp), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(iconSize)) }
         Spacer(Modifier.width(12.dp)); Text(label)
+    }
+}
+
+@Composable
+private fun SelectorToggle(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    iconSize: Dp = 24.dp,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clickable(role = Role.Switch, onClick = { onCheckedChange(!checked) })
+            .semantics { contentDescription = label }
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(38.dp), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(iconSize)) }
+        Spacer(Modifier.width(12.dp))
+        Text(label, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

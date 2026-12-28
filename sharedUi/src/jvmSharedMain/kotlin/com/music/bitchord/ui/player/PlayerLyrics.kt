@@ -511,7 +511,7 @@ private class ScrollRun(val id: Int, val delta: Float, val durationMs: Int) {
  * held breath in one song and half a verse in another, and neither the snap
  * nor the drift is what you want to be reading against.
  */
-private fun scrollLead(lines: List<LyricLine>, positionMs: Long): Long {
+private fun scrollLead(lines: List<LyricLine>, positionMs: Long, minLeadMs: Long = SCROLL_LEAD_MIN_MS): Long {
     val current = lines.indexOfLast { it.timeMs <= positionMs }
     // Before the first line's own timestamp there is no current line to
     // measure a run-up from. [indexOfLast] answers -1 there, and the guard
@@ -521,10 +521,10 @@ private fun scrollLead(lines: List<LyricLine>, positionMs: Long): Long {
     // Only reachable while the playhead is genuinely before the first lyric —
     // a track paused at 0:00 whose words start a few seconds in, which is
     // every track that opens on an intro.
-    if (current < 0) return SCROLL_LEAD_MIN_MS
-    val next = lines.getOrNull(current + 1) ?: return SCROLL_LEAD_MIN_MS
+    if (current < 0) return minLeadMs
+    val next = lines.getOrNull(current + 1) ?: return minLeadMs
     val gap = next.timeMs - lines[current].endMs
-    return gap.coerceIn(SCROLL_LEAD_MIN_MS, SCROLL_LEAD_MAX_MS)
+    return gap.coerceIn(minLeadMs, SCROLL_LEAD_MAX_MS)
 }
 
 /**
@@ -1957,6 +1957,7 @@ internal fun PosterLyricSpotlight(
     titleTargetCoords: (() -> androidx.compose.ui.layout.LayoutCoordinates?)? = null,
     landscape: Boolean = false,
     clickable: Boolean = true,
+    tvOptimized: Boolean = false,
 ) {
     val clock = rememberLyricClock(trackKey, playhead, isPlaying)
     val entries = remember(lines, subLines, subAlpha) {
@@ -2021,6 +2022,7 @@ internal fun PosterLyricSpotlight(
                         reduceMotion = reduceMotion,
                         reduceBlur = reduceBlur,
                         verticalCenter = true,
+                        tvOptimized = tvOptimized,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
@@ -2399,6 +2401,7 @@ internal fun LyricsPanel(
      * read from its top edge leaves most of the screen below the words.
      */
     centerFocus: Boolean = false,
+    tvOptimized: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val lyricAccent = LocalPlayerAccent.current
@@ -2473,7 +2476,7 @@ internal fun LyricsPanel(
         style = lyricsStyle,
         subtle = false,
         effects = !reduceAnimation,
-        blur = !reduceDynamicBlur && renderEffectBlurSupported,
+        blur = !tvOptimized && !reduceDynamicBlur && renderEffectBlurSupported,
         legacyBlurGlow = lyricsBlur,
     )
     val shimmer = styleSpec.shimmer
@@ -2599,7 +2602,7 @@ internal fun LyricsPanel(
                 // given the run-up's own duration and curve instead of the
                 // list's default spring.
                 visible != null -> {
-                    val span = scrollLead(lines, clock.longValue).toInt()
+                    val span = scrollLead(lines, clock.longValue, minLeadMs = if (tvOptimized) 140L else SCROLL_LEAD_MIN_MS).toInt()
                     val distance = (visible.offset - focusOffset(visible.size)).toFloat()
                     run = ScrollRun(run.id + 1, distance, span)
                     // The same curve the rows catch up on. Two different

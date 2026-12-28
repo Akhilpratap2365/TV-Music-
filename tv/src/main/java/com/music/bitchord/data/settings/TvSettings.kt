@@ -178,7 +178,7 @@ fun nextTvLyricsStyle(current: LyricsStyle, delta: Int = 1): LyricsStyle {
 object TvSettings {
     private lateinit var prefs: SharedPreferences
 
-    val tvRefreshRate = MutableStateFlow("MEMC_72")
+    val tvRefreshRate = MutableStateFlow("ULTRA_120")
     val tvNickname = MutableStateFlow("Listener")
     val tvTheme = MutableStateFlow("dynamic_artwork")
     val tvFontFamily = MutableStateFlow("sf_pro")
@@ -222,7 +222,7 @@ object TvSettings {
     fun init(preferences: SharedPreferences) {
         prefs = preferences
         TvPinThrottle.init(preferences)
-        tvRefreshRate.value = prefs.getString(KEY_TV_REFRESH_RATE, "MEMC_72") ?: "MEMC_72"
+        tvRefreshRate.value = prefs.getString(KEY_TV_REFRESH_RATE, "ULTRA_120") ?: "ULTRA_120"
         tvNickname.value = prefs.getString(KEY_TV_NICKNAME, "Listener") ?: "Listener"
         tvTheme.value = prefs.getString(KEY_TV_THEME, "dynamic_artwork") ?: "dynamic_artwork"
         tvFontFamily.value = prefs.getString(KEY_TV_FONT, "sf_pro") ?: "sf_pro"

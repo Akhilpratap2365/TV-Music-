@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -111,8 +112,9 @@ import kotlinx.coroutines.isActive
 // Focus
 // ─────────────────────────────────────────────────────────────────────────────
 
-private val LiftSpring = spring<Float>(dampingRatio = 0.88f, stiffness = 480f)
-private val LiftDpSpring = spring<Dp>(dampingRatio = 1f, stiffness = 420f)
+private val LiftSpring = spring<Float>(dampingRatio = 0.90f, stiffness = 620f)
+private val LiftDpSpring = spring<Dp>(dampingRatio = 1f, stiffness = 580f)
+private val TvCardShape = RoundedCornerShape(10.dp)
 
 /**
  * tvOS focus: the focused element lifts towards the viewer — it grows and casts
@@ -142,13 +144,13 @@ fun Modifier.tvLift(
         label = "tvLiftScale",
     )
     val shadow = animateDpAsState(
-        targetValue = if (focused && !pressed) elevation.coerceAtMost(8.dp) else 0.dp,
-        animationSpec = tween(140, easing = FastOutSlowInEasing),
+        targetValue = if (focused && !pressed) elevation.coerceAtMost(6.dp) else 0.dp,
+        animationSpec = tween(110, easing = FastOutSlowInEasing),
         label = "tvLiftShadow",
     )
     val ringAlpha = animateFloatAsState(
         targetValue = if (focused) 0.92f else 0f,
-        animationSpec = tween(160, easing = FastOutSlowInEasing),
+        animationSpec = tween(110, easing = FastOutSlowInEasing),
         label = "tvFocusRing",
     )
     return this
@@ -163,17 +165,19 @@ fun Modifier.tvLift(
             ambientShadowColor = Color.Black
             spotShadowColor = Color.Black
         }
-        .drawWithContent {
-            drawContent()
-            val alpha = ringAlpha.value
-            if (alpha > 0.01f) {
-                val strokePx = 2.dp.toPx()
-                val outline = shape.createOutline(size, layoutDirection, this)
-                drawOutline(
-                    outline = outline,
-                    color = TvGlass.Platter.copy(alpha = alpha),
-                    style = Stroke(width = strokePx),
-                )
+        .drawWithCache {
+            val stroke = Stroke(width = 2.dp.toPx())
+            val outline = shape.createOutline(size, layoutDirection, this)
+            onDrawWithContent {
+                drawContent()
+                val alpha = ringAlpha.value
+                if (alpha > 0.01f) {
+                    drawOutline(
+                        outline = outline,
+                        color = TvGlass.Platter.copy(alpha = alpha),
+                        style = stroke,
+                    )
+                }
             }
         }
 }
@@ -268,7 +272,7 @@ fun Modifier.tvPlatter(
     val isFocused by interactionSource.collectIsFocusedAsState()
     val color = animateColorAsState(
         targetValue = if (isFocused) focused else resting,
-        animationSpec = tween(160, easing = FastOutSlowInEasing),
+        animationSpec = tween(110, easing = FastOutSlowInEasing),
         label = "tvPlatter",
     )
     return drawBehind { drawRect(color.value) }
@@ -546,7 +550,7 @@ fun TvLockup(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val shape = if (circle) CircleShape else RoundedCornerShape(10.dp)
+    val shape = if (circle) CircleShape else TvCardShape
     val captionDrop = animateDpAsState(if (focused) 7.dp else 0.dp, LiftDpSpring, label = "captionDrop")
 
     Column(
@@ -564,6 +568,7 @@ fun TvLockup(
             TvArtwork(
                 url = artworkUrl,
                 shape = shape,
+                px = 320,
                 modifier = Modifier.fillMaxSize(),
             )
             overlay?.invoke(this)

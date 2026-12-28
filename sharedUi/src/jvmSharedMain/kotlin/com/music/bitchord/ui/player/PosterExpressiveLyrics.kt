@@ -1119,6 +1119,7 @@ internal fun PosterExpressiveLyrics(
     modifier: Modifier = Modifier,
     dimAlpha: Float = 0.32f,
     verticalCenter: Boolean = true,
+    tvOptimized: Boolean = false,
 ) {
     val density = LocalDensity.current
     val fontFamilyResolver = LocalFontFamilyResolver.current
@@ -1146,18 +1147,22 @@ internal fun PosterExpressiveLyrics(
     val shown by remember(entries, enterAts, clock) {
         derivedStateOf { lastAtOrBefore(enterAts, clock.longValue) }
     }
-    val first by remember(entries, exitAts, clock, reduceMotion) {
+    val exitDurationMs = if (tvOptimized) 300f else POSTER_EXIT_MS
+    val exitStaggerMs = if (tvOptimized) 22f else POSTER_EXIT_STAGGER_MS
+
+    val first by remember(entries, exitAts, clock, reduceMotion, tvOptimized) {
         derivedStateOf {
             val t = clock.longValue
             val cur = lastAtOrBefore(enterAts, t)
             if (cur < 0) return@derivedStateOf -1
             if (reduceMotion) return@derivedStateOf cur
+            val minFirst = if (tvOptimized) (cur - 2).coerceAtLeast(0) else 0
             var f = cur
-            while (f > 0) {
+            while (f > minFirst) {
                 val exit = exitAts[f - 1] ?: break
                 val wordCount = entries[f - 1].line.words.size.takeIf { it > 0 }
                     ?: entries[f - 1].line.text.count { it == ' ' } + 1
-                val goneAt = exit + (wordCount + 1) * POSTER_EXIT_STAGGER_MS.toLong() + POSTER_EXIT_MS.toLong()
+                val goneAt = exit + (wordCount + 1) * exitStaggerMs.toLong() + exitDurationMs.toLong()
                 if (t < goneAt) f-- else break
             }
             f
@@ -1204,15 +1209,49 @@ internal fun PosterExpressiveLyrics(
             )
         }
 
-        // Pre-measure the next line off-thread one frame after the current line lands.
-        LaunchedEffect(shown, cache) {
+        // Pre-measure upcoming lines off-thread so rapid/overlapping lyrics never hitch.
+        LaunchedEffect(shown, cache, tvOptimized) {
             withFrameMillis { }
-            cache.keepOnly((first - 1)..(shown + 1))
-            val next = shown + 1
-            if (next in entries.indices) {
-                val nextKey = PosterLineCacheKey(next, entries[next].subText)
-                if (!cache.has(nextKey)) {
-                    cache.put(nextKey, measure(nextKey), shows = false)
+            val lookahead = if (tvOptimized) 4 else 1
+            cache.keepOnly((first - 2)..(shown + lookahead + 1))
+            val pending = (1..lookahead).mapNotNull { step ->
+                val idx = shown + step
+                if (idx in entries.indices) {
+                    val key = PosterLineCacheKey(idx, entries[idx].subText)
+                    if (!cache.has(key)) key else null
+                } else {
+                    null
+                }
+            }
+            if (pending.isNotEmpty()) {
+                val measuredList = withContext(Dispatchers.Default) {
+                    val reusableMeasurer = TextMeasurer(fontFamilyResolver, density, layoutDirection, 256)
+                    val fullBudget = (heightPx * verticalFitRatio).coerceAtLeast(1f)
+                    pending.map { key ->
+                        val index = key.index
+                        val budget = if (entries[index].isBackground) {
+                            (fullBudget * 0.42f).coerceAtLeast(1f)
+                        } else {
+                            fullBudget
+                        }
+                        key to measurePosterLine(
+                            reusableMeasurer,
+                            entries[index],
+                            entries.getOrNull(index + 1)?.line?.timeMs,
+                            widthPx,
+                            budget,
+                            basePx,
+                            density,
+                            color,
+                            fontFamily,
+                            posterSideOf(entries[index], duet, rtl),
+                        )
+                    }
+                }
+                measuredList.forEach { (key, cells) ->
+                    if (!cache.has(key)) {
+                        cache.put(key, cells, shows = false)
+                    }
                 }
             }
         }
@@ -1225,7 +1264,7 @@ internal fun PosterExpressiveLyrics(
                     color = color,
                     baseSize = baseSize,
                     reduceMotion = reduceMotion,
-                    allowGlow = !reduceBlur && renderEffectBlurSupported,
+                    allowGlow = !tvOptimized && !reduceBlur && renderEffectBlurSupported,
                 )
             }
         }
@@ -1293,6 +1332,7 @@ internal fun PosterExpressiveLyrics(
                             dimAlpha = dimAlpha,
                             reduceMotion = reduceMotion,
                             reduceBlur = reduceBlur,
+                            tvOptimized = tvOptimized,
                             stackTransform = { t ->
                                 if (chain.size == 1) {
                                     node.cells.frameAt(t)
@@ -1314,7 +1354,7 @@ internal fun PosterExpressiveLyrics(
                                         val exitHold = when {
                                             exit == null -> 1f
                                             reduceMotion -> if (t < exit) 1f else 0f
-                                            else -> 1f - smootherstep((t - exit) / POSTER_EXIT_MS)
+                                            else -> 1f - smootherstep((t - exit) / exitDurationMs)
                                         }
                                         holdsBuf[k] = (enterHold * exitHold).coerceIn(0f, 1f)
                                     }
@@ -1533,13 +1573,16 @@ private fun PosterAnimatedLine(
     dimAlpha: Float,
     reduceMotion: Boolean,
     reduceBlur: Boolean,
+    tvOptimized: Boolean = false,
     stackTransform: (Long) -> PosterLineStackTransform,
 ) {
     val density = LocalDensity.current
     val blurIn = with(density) { 10.dp.toPx() }
     val blurOut = with(density) { 12.dp.toPx() }
     val dim = color.copy(alpha = color.alpha * dimAlpha)
-    val gpuBlur = renderEffectBlurSupported && !reduceBlur
+    val gpuBlur = !tvOptimized && renderEffectBlurSupported && !reduceBlur
+    val exitDurationMs = if (tvOptimized) 300f else POSTER_EXIT_MS
+    val exitStaggerMs = if (tvOptimized) 22f else POSTER_EXIT_STAGGER_MS
 
     fun enterOf(order: Int, t: Long): Float =
         if (reduceMotion) 1f else easeOutCubic((t - enterAt - order * POSTER_ENTER_STAGGER_MS) / POSTER_ENTER_MS)
@@ -1547,7 +1590,7 @@ private fun PosterAnimatedLine(
     fun exitOf(order: Int, t: Long): Float = when {
         exitAt == null -> 0f
         reduceMotion -> if (t >= exitAt) 1f else 0f
-        else -> smoothstep((t - exitAt - order * POSTER_EXIT_STAGGER_MS) / POSTER_EXIT_MS)
+        else -> smoothstep((t - exitAt - order * exitStaggerMs) / exitDurationMs)
     }
 
     fun blurOf(order: Int, t: Long): Float =
@@ -1639,10 +1682,10 @@ private fun PosterAnimatedLine(
                         cells.frameAt(t)
                         if (moving && blurLayer != null) {
                             drawBlurred(blurLayer, blurOf(w, clockMs)) {
-                                drawPosterWord(cell, cells.scale[w], cells.headAt(t), t, color, dim, glowLayer, reduceMotion)
+                                drawPosterWord(cell, cells.scale[w], cells.headAt(t), t, color, dim, glowLayer, reduceMotion, allowShadow = !tvOptimized)
                             }
                         } else {
-                            drawPosterWord(cell, cells.scale[w], cells.headAt(t), t, color, dim, glowLayer, reduceMotion)
+                            drawPosterWord(cell, cells.scale[w], cells.headAt(t), t, color, dim, glowLayer, reduceMotion, allowShadow = !tvOptimized)
                         }
                     },
             )
@@ -1714,6 +1757,7 @@ private fun DrawScope.drawPosterWord(
     dim: Color,
     glowLayer: GraphicsLayer?,
     reduceMotion: Boolean,
+    allowShadow: Boolean = true,
 ) {
     val word = cell.word
     val n = cell.letters.size
@@ -1779,7 +1823,7 @@ private fun DrawScope.drawPosterWord(
         front,
         color,
         dim,
-        if (glowLayer == null && !reduceMotion) PosterLetterPass.Shadowed else PosterLetterPass.Plain,
+        if (glowLayer == null && allowShadow && !reduceMotion) PosterLetterPass.Shadowed else PosterLetterPass.Plain,
     )
 }
 

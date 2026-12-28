@@ -324,6 +324,12 @@ private fun BitChordApp(
         onAddonLeftOut = { shell.chromeModals.addonLeftOutOfDownload = it },
     )
     val launchMediaPermission = rememberMediaPermissionStarter(shell, viewModel)
+    val tvRemoteEnabled by AppSettings.tvRemoteEnabled.collectAsStateWithLifecycle()
+    LaunchedEffect(tvRemoteEnabled, localOnly) {
+        if (!tvRemoteEnabled && shell.selectedTab == com.music.bitchord.ui.app.TAB_REMOTE) {
+            shell.selectedTab = if (localOnly) TAB_LOCAL else com.music.bitchord.ui.app.TAB_HOME
+        }
+    }
     val labels = rememberAppShellLabels(localOnly = localOnly, selectedTab = shell.selectedTab)
 
     val actions = remember(context, scope, viewModel, shell) {

@@ -734,6 +734,87 @@ internal fun VolumeRow(
 }
 
 /**
+ * Theme-matched TV Volume - / + controls shown inside the phone Music Player
+ * whenever connected to TV Music+ Remote.
+ */
+@Composable
+internal fun TvRemoteVolumeRow(
+    onVolumeDown: () -> Unit,
+    onVolumeUp: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val chrome = LocalPlayerChrome.current
+    val accent = LocalPlayerAccent.current
+    val pillShape = RoundedCornerShape(100.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(VOLUME_ROW_HEIGHT),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .background(accent.copy(alpha = 0.14f), pillShape)
+                .border(0.5.dp, accent.copy(alpha = 0.24f), pillShape)
+                .clip(pillShape)
+                .clickable(onClick = onVolumeDown)
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.AutoMirrored.Rounded.VolumeDown,
+                contentDescription = "TV Volume Down",
+                tint = accent.copy(alpha = 0.90f),
+                modifier = Modifier.size(18.dp).vibrantChrome(chrome),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "Vol −",
+                style = MaterialTheme.typography.labelMedium,
+                color = accent.copy(alpha = 0.90f),
+                maxLines = 1,
+            )
+        }
+        Icon(
+            Icons.Rounded.Tv,
+            contentDescription = "TV Volume",
+            tint = accent.copy(alpha = 0.65f),
+            modifier = Modifier.size(16.dp).vibrantChrome(chrome),
+        )
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .background(accent.copy(alpha = 0.14f), pillShape)
+                .border(0.5.dp, accent.copy(alpha = 0.24f), pillShape)
+                .clip(pillShape)
+                .clickable(onClick = onVolumeUp)
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.AutoMirrored.Rounded.VolumeUp,
+                contentDescription = "TV Volume Up",
+                tint = accent.copy(alpha = 0.90f),
+                modifier = Modifier.size(18.dp).vibrantChrome(chrome),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "Vol +",
+                style = MaterialTheme.typography.labelMedium,
+                color = accent.copy(alpha = 0.90f),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
  * Lyrics, the capsule, and the queue — the row both layouts end on.
  *
  * The capsule swaps: output normally, the three playback modes while

@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -69,7 +70,7 @@ fun TvVinylTurntableStage(
     val foreground = rememberIsForeground()
     LaunchedEffect(isPlaying, foreground, reduceMotion, durationMs) {
         if (isPlaying && foreground && !reduceMotion && durationMs > 0L) {
-            while (true) withFrameNanos { if (it - frame.longValue >= 120_000_000L) frame.longValue = it }
+            while (true) withFrameNanos { if (it - frame.longValue >= 33_000_000L) frame.longValue = it }
         }
     }
     LaunchedEffect(style, albumKey, palette, artworkUrl != null) {
@@ -161,7 +162,7 @@ fun TvTapeDeckStage(
     }
     LaunchedEffect(isPlaying, foreground, reduceMotion, durationMs) {
         if (isPlaying && foreground && !reduceMotion && durationMs > 0L) {
-            while (true) withFrameNanos { if (it - frame.longValue >= 120_000_000L) frame.longValue = it }
+            while (true) withFrameNanos { if (it - frame.longValue >= 33_000_000L) frame.longValue = it }
         }
     }
     val shown: () -> Float = {
@@ -235,7 +236,7 @@ fun TvSpeakerStage(
     LaunchedEffect(isPlaying, foreground, reduceMotion, durationMs) {
         if (isPlaying && foreground && !reduceMotion && durationMs > 0L) {
             // The arc creeps along by a few pixels a second; the cone keeps its own, faster clock.
-            while (true) withFrameNanos { if (it - frame.longValue >= 100_000_000L) frame.longValue = it }
+            while (true) withFrameNanos { if (it - frame.longValue >= 33_000_000L) frame.longValue = it }
         }
     }
     val shown: () -> Float = {
@@ -331,7 +332,7 @@ fun TvPosterArtworkPanel(
     val frame = remember { mutableLongStateOf(0L) }
     LaunchedEffect(isPlaying, foreground, reduceMotion, durationMs) {
         if (isPlaying && foreground && !reduceMotion && durationMs > 0L) {
-            while (true) withFrameNanos { if (it - frame.longValue >= 120_000_000L) frame.longValue = it }
+            while (true) withFrameNanos { if (it - frame.longValue >= 33_000_000L) frame.longValue = it }
         }
     }
 
@@ -353,7 +354,7 @@ fun TvPosterArtworkPanel(
             return@LaunchedEffect
         }
         var lastNs = 0L
-        val minStepNs = 33_000_000L
+        val minStepNs = 16_000_000L
         while (true) {
             val now = withFrameNanos { it }
             if (lastNs != 0L && now - lastNs < minStepNs) continue
@@ -401,15 +402,15 @@ fun TvPosterArtworkPanel(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .drawWithContent {
-                        drawContent()
-                        // Subtle bottom scrim so TV transport metadata remains legible over bright album art.
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0.58f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.52f),
-                            ),
+                    .drawWithCache {
+                        val bottomScrim = Brush.verticalGradient(
+                            0.58f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.52f),
                         )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(brush = bottomScrim)
+                        }
                     },
             ) {
                 LayoutArtwork(coverModel, Modifier.fillMaxSize(), trackId = trackKey)
@@ -494,6 +495,7 @@ fun TvPosterInteractiveLyricsPanel(
                 subAlpha = subAlpha,
                 landscape = true,
                 clickable = false,
+                tvOptimized = true,
             )
         }
     }

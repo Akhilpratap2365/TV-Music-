@@ -9,7 +9,7 @@ enum class TvRefreshRatePreference(val label: String, val description: String) {
     ),
     SYSTEM_AUTO("Auto (Native 4K)", "Keeps native 4K resolution and lets the TV and Android system manage refresh rate dynamically."),
     SMOOTH_60("Smooth 60 Hz (4K)", "Requests standard 60 Hz interface motion at the panel's highest native resolution."),
-    ULTRA_120("Ultra 120 Hz", "Requests up to 120 Hz on compatible high-refresh displays; falls back to the highest supported rate otherwise.");
+    ULTRA_120("Ultra 120 Hz", "Switches to 120 Hz on compatible displays (including 120 Hz HSR/DLG modes) for fluid lyrics and UI; falls back to the highest supported rate otherwise.");
 
     companion object {
         fun fromString(value: String): TvRefreshRatePreference = when (value.uppercase()) {
@@ -17,7 +17,7 @@ enum class TvRefreshRatePreference(val label: String, val description: String) {
             "SMOOTH_60", "60" -> SMOOTH_60
             "ULTRA_120", "120" -> ULTRA_120
             "SYSTEM_AUTO", "AUTO" -> SYSTEM_AUTO
-            else -> MEMC_72
+            else -> ULTRA_120
         }
     }
 }

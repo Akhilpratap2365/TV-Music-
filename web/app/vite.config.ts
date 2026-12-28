@@ -25,7 +25,7 @@ function requirePartyServer(mode: string): void {
 }
 
 export default defineConfig(({ command, mode }) => {
-  if (command === 'build' && process.env.VITE_DESKTOP !== '1') requirePartyServer(mode);
+  if (command === 'build') requirePartyServer(mode);
   return {
     plugins: [react(), tailwindcss()],
     define: {

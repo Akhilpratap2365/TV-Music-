@@ -823,6 +823,9 @@ object AppSettings {
     /** Drops haze blur (status bar, mini player, bottom fade, lyrics focus) for a solid-fill look. */
     val reduceDynamicBlur = MutableStateFlow(false)
 
+    /** Whether TV Remote tab & top-bar cast/remote button are shown on phone (OFF by default). */
+    val tvRemoteEnabled = MutableStateFlow(false)
+
     /**
      * Draws the player's glyphs and text, and the dark menus' rows, in plain white
      * over what is behind them instead of blending the artwork's colour into them.
@@ -1656,6 +1659,7 @@ object AppSettings {
         videoSquareAspect.value = prefs.getBoolean(KEY_VIDEO_SQUARE_ASPECT, false)
         smartVersionAlignment.value = prefs.getBoolean(KEY_SMART_VERSION_ALIGNMENT, true)
         reduceDynamicBlur.value = prefs.getBoolean(KEY_REDUCE_BLUR, false)
+        tvRemoteEnabled.value = prefs.getBoolean(KEY_TV_REMOTE_ENABLED, false)
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
@@ -2488,6 +2492,11 @@ object AppSettings {
         val editor = prefs.edit().putBoolean(KEY_REDUCE_BLUR, value)
         if (value) editor.putBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
         editor.apply()
+    }
+
+    fun setTvRemoteEnabled(value: Boolean) {
+        tvRemoteEnabled.value = value
+        prefs.edit().putBoolean(KEY_TV_REMOTE_ENABLED, value).apply()
     }
 
     fun setLiquidGlass(value: Boolean) {
@@ -4131,6 +4140,7 @@ object AppSettings {
     private const val KEY_VIDEO_SQUARE_ASPECT = "video_square_aspect"
     private const val KEY_SMART_VERSION_ALIGNMENT = "smart_version_alignment"
     private const val KEY_REDUCE_BLUR = "reduce_dynamic_blur"
+    private const val KEY_TV_REMOTE_ENABLED = "tv_remote_enabled"
     private const val KEY_DISABLE_BLEND_EFFECTS = "disable_blend_effects"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
     private const val KEY_GLASS_PERFORMANCE = "glass_performance"
