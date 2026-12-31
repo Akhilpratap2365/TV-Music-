@@ -104,6 +104,7 @@ import com.music.bitchord.data.settings.VinylAppearance
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.ic_dolby_atmos
+import com.music.bitchord.sharedui.resources.ic_lossless
 import com.music.bitchord.sharedui.resources.ic_player_next
 import com.music.bitchord.sharedui.resources.ic_player_pause
 import com.music.bitchord.sharedui.resources.ic_player_play
@@ -136,6 +137,7 @@ import java.util.Locale
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -589,12 +591,14 @@ internal fun TvVinylNowPlayingStage(
             reduceBlur = reduceBlur,
             modifier = Modifier
                 .weight(0.50f)
-                .fillMaxHeight(),
+                .fillMaxHeight()
+                .graphicsLayer {},
         )
         Box(
             modifier = Modifier
                 .weight(0.50f)
                 .fillMaxHeight()
+                .graphicsLayer {}
                 .padding(
                     start = 24.dp,
                     top = if (interactiveLyrics) 16.dp else 8.dp,
@@ -779,12 +783,14 @@ private fun TvDeckNowPlayingStage(
             deck(
                 Modifier
                     .weight(0.50f)
-                    .fillMaxHeight(),
+                    .fillMaxHeight()
+                    .graphicsLayer {},
             )
             Box(
                 modifier = Modifier
                     .weight(0.50f)
                     .fillMaxHeight()
+                    .graphicsLayer {}
                     .padding(
                         start = 24.dp,
                         top = when {
@@ -912,12 +918,14 @@ internal fun TvPosterNowPlayingStage(
             reduceMotion = reduceMotion,
             modifier = Modifier
                 .weight(0.48f)
-                .fillMaxHeight(),
+                .fillMaxHeight()
+                .graphicsLayer {},
         )
         Box(
             modifier = Modifier
                 .weight(0.52f)
                 .fillMaxHeight()
+                .graphicsLayer {}
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
                 .padding(
                     start = 18.dp,
@@ -1307,6 +1315,7 @@ internal fun matchingTvNerdStats(
 @Composable
 private fun TvQualityLine(songVideoId: String, showStats: Boolean, modifier: Modifier = Modifier) {
     val snapshot by NerdStats.current.collectAsState()
+    val reduceAnimation by AppSettings.reduceAnimation.collectAsState()
     val stats = matchingTvNerdStats(snapshot, songVideoId) ?: return
     val label = when {
         stats.isDolbyAtmos -> "Dolby Atmos"
@@ -1316,33 +1325,79 @@ private fun TvQualityLine(songVideoId: String, showStats: Boolean, modifier: Mod
     }
     val detail = if (showStats) streamDetail(stats) else null
     if (label == null && detail.isNullOrBlank()) return
+    val shimmerProgress = remember { Animatable(0f) }
+    var sweeping by remember { mutableStateOf(false) }
+    LaunchedEffect(label, reduceAnimation) {
+        if (label == null || reduceAnimation) {
+            sweeping = false
+            shimmerProgress.snapTo(0f)
+            return@LaunchedEffect
+        }
+        while (true) {
+            sweeping = true
+            shimmerProgress.snapTo(0f)
+            shimmerProgress.animateTo(1f, tween(durationMillis = 1_400, easing = LinearEasing))
+            sweeping = false
+            delay(4_600L)
+        }
+    }
+    val baseTint = TvGlass.TextPrimary.copy(alpha = 0.68f)
+    val highlightTint = Color.White
+    val shimmerStops = remember(baseTint, highlightTint) {
+        arrayOf(0f to baseTint, 0.5f to highlightTint, 1f to baseTint)
+    }
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (label != null) {
+            val badgeShimmerModifier = if (sweeping) {
+                Modifier
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        val width = size.width
+                        val band = width * 0.55f
+                        val center = -band + shimmerProgress.value * (width + 2f * band)
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colorStops = shimmerStops,
+                                start = Offset(center - band, 0f),
+                                end = Offset(center + band, 0f),
+                            ),
+                            blendMode = BlendMode.SrcIn,
+                        )
+                    }
+            } else {
+                Modifier
+            }
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
                     .background(Color.White.copy(alpha = 0.16f))
                     .padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (stats.isDolbyAtmos) {
+                Row(
+                    modifier = badgeShimmerModifier,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Icon(
-                        painter = painterResource(Res.drawable.ic_dolby_atmos),
+                        painter = painterResource(
+                            if (stats.isDolbyAtmos) Res.drawable.ic_dolby_atmos else Res.drawable.ic_lossless,
+                        ),
                         contentDescription = null,
-                        tint = TvGlass.TextPrimary.copy(alpha = 0.85f),
-                        modifier = Modifier.height(9.dp),
+                        tint = if (sweeping) highlightTint else TvGlass.TextPrimary.copy(alpha = 0.85f),
+                        modifier = Modifier.height(if (stats.isDolbyAtmos) 9.dp else 10.dp),
+                    )
+                    Text(
+                        text = label,
+                        style = TvType.Caption.copy(fontSize = 11.sp, fontWeight = FontWeight.W600),
+                        color = if (sweeping) highlightTint else TvGlass.TextPrimary.copy(alpha = 0.85f),
                     )
                 }
-                Text(
-                    text = label,
-                    style = TvType.Caption.copy(fontSize = 11.sp, fontWeight = FontWeight.W600),
-                    color = TvGlass.TextPrimary.copy(alpha = 0.85f),
-                )
             }
         }
         if (!detail.isNullOrBlank()) {
