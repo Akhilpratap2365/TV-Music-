@@ -10,7 +10,9 @@ import com.music.bitchord.data.listentogether.partyUpcomingAfter
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.BoundedQueuePlanner
+import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.playback.MAX_QUEUED_AUTOPLAY
+import com.music.bitchord.playback.PlaylistAutoplayGate
 import com.music.bitchord.playback.QueueBuilder
 import com.music.bitchord.playback.autoplayEnabledFor
 import com.music.bitchord.playback.autoplayQueueNeedsRefresh
@@ -110,13 +112,8 @@ internal fun SessionQueue.loadAutoplayForCurrentTrack() {
     ) {
         return
     }
-    if (boundedContextWindow != null && !boundedAutoplayEligible(exoPlayer)) {
+    if (shouldBlockAutoplayForPlaylist(exoPlayer)) {
         return
-    }
-    if (boundedContextWindow == null) {
-        val hasUpcomingPlaylistTracks = (exoPlayer.currentMediaItemIndex + 1 until exoPlayer.mediaItemCount)
-            .any { !exoPlayer.getMediaItemAt(it).fromAutoplay }
-        if (hasUpcomingPlaylistTracks) return
     }
     val current = exoPlayer.currentMediaItem?.toSong() ?: return
     if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory += current
@@ -142,6 +139,7 @@ internal fun SessionQueue.loadAutoplayForCurrentTrack() {
             val activePlayer = player ?: return@launch
             val activeParty = ListenTogether.state.value
             if (!autoplayEnabled(activeParty) ||
+                shouldBlockAutoplayForPlaylist(activePlayer) ||
                 activePlayer.currentMediaItem?.mediaId != current.videoId ||
                 autoplayRadio !== radio || boundedContextToken != contextAtStart || activeParty.code != partyAtStart ||
                 (activeParty.inParty && autoplaySupplierId(activeParty) != activeParty.you?.memberId)
@@ -160,6 +158,7 @@ internal fun SessionQueue.loadAutoplayForCurrentTrack() {
             val latestPlayer = player ?: return@launch
             val latestParty = ListenTogether.state.value
             if (!autoplayEnabled(latestParty) ||
+                shouldBlockAutoplayForPlaylist(latestPlayer) ||
                 latestPlayer.currentMediaItem?.mediaId != current.videoId ||
                 autoplayRadio !== radio || boundedContextToken != contextAtStart || latestParty.code != partyAtStart ||
                 (latestParty.inParty && autoplaySupplierId(latestParty) != latestParty.you?.memberId)
@@ -289,6 +288,7 @@ internal suspend fun SessionQueue.topUpPartyAutoplay(currentId: String, suggesti
 internal fun SessionQueue.refreshAutoplayIfQueueEmpty() {
     val exoPlayer = player ?: return
     if (isQueueUndoRestoring(exoPlayer)) return
+    if (shouldBlockAutoplayForPlaylist(exoPlayer)) return
     val aheadNow = (exoPlayer.currentMediaItemIndex + 1 until exoPlayer.mediaItemCount)
         .count { exoPlayer.getMediaItemAt(it).fromAutoplay }
     // Removing some of AutoPlay's tracks leaves a non-empty tail, which the
@@ -310,6 +310,29 @@ internal fun SessionQueue.refreshAutoplayIfQueueEmpty() {
     autoplayLoadJob = null
     autoplaySeed = null
     loadAutoplayForCurrentTrack()
+}
+
+/**
+ * Suppresses AutoPlay completely while a playlist/album has any remaining unplayed songs,
+ * while external playlist tracks are still resolving in the background, or while the final
+ * song of a playlist is still playing (waiting until [Player.STATE_ENDED] once the playlist finishes).
+ */
+internal fun SessionQueue.shouldBlockAutoplayForPlaylist(exoPlayer: ExoPlayer): Boolean {
+    if (PlaylistAutoplayGate.isResolvingExternalQueue) return true
+    if (boundedContextWindow != null && !boundedAutoplayEligible(exoPlayer)) return true
+    val curIdx = exoPlayer.currentMediaItemIndex
+    if (curIdx >= 0) {
+        val hasUpcomingNonAutoplay = (curIdx + 1 until exoPlayer.mediaItemCount)
+            .any { !exoPlayer.getMediaItemAt(it).fromAutoplay }
+        if (hasUpcomingNonAutoplay) return true
+    }
+    val currentSong = exoPlayer.currentMediaItem?.toSong()
+    val inPlaylistContext = boundedContextWindow != null ||
+        currentSong?.playbackSourceType == PlaybackSourceType.BROWSE
+    if (inPlaylistContext && exoPlayer.playbackState != Player.STATE_ENDED) {
+        return true
+    }
+    return false
 }
 
 internal fun SessionQueue.boundedAutoplayEligible(exoPlayer: ExoPlayer): Boolean {

@@ -52,6 +52,9 @@ import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.model.AutoplayMode
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AudioQuality
+import com.music.bitchord.data.settings.AutomixPerformanceMode
+import com.music.bitchord.data.settings.OutputPcmMode
+import com.music.bitchord.playback.AudioOutputStatus
 import com.music.bitchord.data.settings.ReplayGainMode
 import com.music.bitchord.data.settings.TvLyricsMode
 import com.music.bitchord.data.settings.TvMusicSource
@@ -114,11 +117,14 @@ fun TvSettingsScreen(
     val spotifyToken by AppSettings.spotifySpdcToken.collectAsState()
 
     val automix by AppSettings.smartFadeEnabled.collectAsState()
+    val automixMode by AppSettings.automixPerformanceMode.collectAsState()
     val crossfade by AppSettings.crossfadeSeconds.collectAsState()
     val autoplay by AppSettings.autoplay.collectAsState()
     val autoplayMode by AppSettings.autoplayMode.collectAsState()
     val skipSilence by AppSettings.skipSilence.collectAsState()
     val audioQuality by AppSettings.audioQualityWifi.collectAsState()
+    val outputPcmMode by AppSettings.outputPcmMode.collectAsState()
+    val outputStatus by AudioOutputStatus.current.collectAsState()
     val dolbyAtmos by AppSettings.dolbyAtmos.collectAsState()
     val eqEnabled by AppSettings.equalizerEnabled.collectAsState()
     val spatial by AppSettings.spatialAudio.collectAsState()
@@ -276,6 +282,22 @@ fun TvSettingsScreen(
             }
             item {
                 TvListRow(
+                    title = "Automix Engine",
+                    value = when (automixMode) {
+                        AutomixPerformanceMode.EFFICIENT -> "Efficient"
+                        AutomixPerformanceMode.BALANCED -> "Balanced"
+                        AutomixPerformanceMode.PERFORMANCE -> "Performance"
+                    },
+                    onFocused = { blurb = "Controls CPU threads for Automix beat and vocal analysis. Automatically syncs with your phone when connected." },
+                    onClick = {
+                        val entries = AutomixPerformanceMode.entries
+                        val next = entries[(entries.indexOf(automixMode) + 1) % entries.size]
+                        AppSettings.setAutomixPerformanceMode(next)
+                    },
+                )
+            }
+            item {
+                TvListRow(
                     title = "Autoplay",
                     value = onOff(autoplay),
                     onFocused = { blurb = "When the queue ends, keeps playing music similar to what you were listening to." },
@@ -318,6 +340,29 @@ fun TvSettingsScreen(
                         val next = entries[(entries.indexOf(audioQuality) + 1) % entries.size]
                         AppSettings.setAudioQualityWifi(next)
                         AppSettings.setAudioQualityCellular(next)
+                    },
+                )
+            }
+            item {
+                val activePcm = outputStatus.actualEncoding?.let { AudioOutputStatus.encodingLabel(outputStatus) }
+                TvListRow(
+                    title = "Output Engine",
+                    value = outputPcmMode.label,
+                    onFocused = {
+                        blurb = buildString {
+                            append("Matches phone's PCM output engine (Auto, 16-bit PCM, or 32-bit float).")
+                            if (!activePcm.isNullOrBlank()) {
+                                append(" Active output: ")
+                                append(activePcm)
+                                outputStatus.actualSampleRateHz?.let { append(" · ${it / 1000.0} kHz") }
+                                append(".")
+                            }
+                        }
+                    },
+                    onClick = {
+                        val entries = OutputPcmMode.entries
+                        val next = entries[(entries.indexOf(outputPcmMode) + 1) % entries.size]
+                        AppSettings.setOutputPcmMode(next)
                     },
                 )
             }

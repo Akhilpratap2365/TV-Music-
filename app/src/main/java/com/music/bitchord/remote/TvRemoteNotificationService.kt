@@ -78,7 +78,7 @@ class TvRemoteNotificationService : Service() {
                         cachedArtBitmap = bmp
                     }
                 }
-                val key = "${st.title}|${st.artist}|${st.isPlaying}|${st.tvSource.id}|${st.durationMs}|${cachedArtUrl.orEmpty()}"
+                val key = "${st.title}|${st.artist}|${st.isPlaying}|${st.durationMs}|${cachedArtUrl.orEmpty()}"
                 if (key != lastKey || !foregroundStarted) {
                     lastKey = key
                     publishNotification(st)
@@ -134,13 +134,10 @@ class TvRemoteNotificationService : Service() {
 
     private fun publishNotification(state: TvRemoteState) {
         val title = state.title.ifBlank { "TV Music+ Connected" }
-        val subtitle = buildString {
-            if (state.artist.isNotBlank()) {
-                append(state.artist)
-                append(" · ")
-            }
-            append(state.tvSource.label)
-            append(" on TV")
+        val subtitle = if (state.artist.isNotBlank()) {
+            "${state.artist} · Playing on TV"
+        } else {
+            "Playing on TV"
         }
 
         val session = mediaSession
@@ -190,7 +187,7 @@ class TvRemoteNotificationService : Service() {
             .apply { session?.sessionToken?.let { setMediaSession(it) } }
 
         val builder = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_tv_music_plus_fg)
+            .setSmallIcon(R.drawable.ic_tv_music_plus_notif)
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(openAppIntent)
