@@ -1221,6 +1221,7 @@ fun TvDiscordDialog(onDismiss: () -> Unit) {
 @Composable
 fun TvPhoneRemoteDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val endpoint by TvAuthServer.endpoint.collectAsState()
     val connectedDevice by TvAuthServer.connectedDeviceName.collectAsState()
     val remoteUrl = remember(endpoint) {
@@ -1284,21 +1285,34 @@ fun TvPhoneRemoteDialog(onDismiss: () -> Unit) {
                 )
             }
             Spacer(modifier = Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 TvDialogButton(
                     text = "Refresh",
+                    modifier = Modifier.weight(1f),
                     onClick = {
-                        TvAuthServer.ensureStarted(context = context)
-                        TvAuthServer.refreshConnectedDeviceState()
+                        scope.launch {
+                            TvAuthServer.ensureStarted(context = context)
+                            TvAuthServer.refreshConnectedDeviceState()
+                        }
                     },
                 )
                 TvDialogButton(
                     text = "Disconnect",
+                    destructive = true,
+                    modifier = Modifier.weight(1f),
                     onClick = {
                         TvAuthServer.disconnectActiveClient(rotateToken = true)
                     },
                 )
-                TvDialogButton(text = "Done", onClick = onDismiss, initialFocus = true)
+                TvDialogButton(
+                    text = "Done",
+                    modifier = Modifier.weight(1f),
+                    onClick = onDismiss,
+                    initialFocus = true,
+                )
             }
         } else {
             Row(
@@ -1338,16 +1352,27 @@ fun TvPhoneRemoteDialog(onDismiss: () -> Unit) {
                 }
             }
             Spacer(modifier = Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 TvDialogButton(
                     text = "Refresh",
+                    modifier = Modifier.weight(1f),
                     onClick = {
-                        TvAuthServer.rotateSessionToken()
-                        TvAuthServer.ensureStarted(context = context)
-                        TvAuthServer.refreshConnectedDeviceState()
+                        scope.launch {
+                            TvAuthServer.rotateSessionToken()
+                            TvAuthServer.ensureStarted(context = context)
+                            TvAuthServer.refreshConnectedDeviceState()
+                        }
                     },
                 )
-                TvDialogButton(text = "Done", onClick = onDismiss, initialFocus = true)
+                TvDialogButton(
+                    text = "Done",
+                    modifier = Modifier.weight(1f),
+                    onClick = onDismiss,
+                    initialFocus = true,
+                )
             }
         }
     }
