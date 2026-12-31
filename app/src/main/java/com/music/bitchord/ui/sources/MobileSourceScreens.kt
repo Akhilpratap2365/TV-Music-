@@ -438,7 +438,7 @@ fun MobileSourceLibraryScreen(
                                     fontWeight = FontWeight.Bold,
                                 )
                                 OutlinedButton(
-                                    onClick = { com.music.bitchord.playback.QueueShuffle.disableForNextQueue(); onPlaySongs(lib.likedSongs, 0) },
+                                    onClick = { onPlaySongs(lib.likedSongs, 0) },
                                     border = BorderStroke(1.dp, accent),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -1111,7 +1111,7 @@ private fun MobileSourceDetailDialog(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         Button(
-                                            onClick = { com.music.bitchord.playback.QueueShuffle.disableForNextQueue(); onPlaySongs(songs, 0) },
+                                            onClick = { onPlaySongs(songs, 0) },
                                             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.weight(1f),
@@ -1121,7 +1121,7 @@ private fun MobileSourceDetailDialog(
                                             Text("Play", fontWeight = FontWeight.Bold)
                                         }
                                         OutlinedButton(
-                                            onClick = { com.music.bitchord.playback.QueueShuffle.enableForNextQueue(); onPlaySongs(songs, songs.indices.random()) },
+                                            onClick = { onPlaySongs(songs.shuffled(), 0) },
                                             border = BorderStroke(1.dp, SrcBorder),
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.weight(1f),

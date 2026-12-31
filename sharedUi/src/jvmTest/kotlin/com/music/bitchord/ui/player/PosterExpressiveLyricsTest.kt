@@ -7,9 +7,6 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,9 +32,6 @@ class PosterExpressiveLyricsTest {
         assertTrue(posterSplitsIntoLetters("안녕"))
         assertFalse(posterSplitsIntoLetters("مرحبا"))
         assertFalse(posterSplitsIntoLetters("世界"))
-        assertFalse(posterSplitsIntoLetters("पाया"))
-        assertFalse(posterSplitsIntoLetters("तुझे"))
-        assertFalse(posterSplitsIntoLetters("होने"))
         assertEquals(6, posterSungLength("世界"))
         assertEquals(5, posterSungLength("Hello"))
     }
@@ -151,16 +145,5 @@ class PosterExpressiveLyricsTest {
         )
         val syncedWords = posterTimedWords(synced, nextStartMs = 3_000L)
         assertEquals(listOf("First", "Second"), syncedWords.map { it.text })
-    }
-
-    @Test
-    fun expressiveTypeDisablesNegativeTrackingForComplexScripts() {
-        val latin = posterExpressiveType(48.sp, fontFamily = null, complexScript = false)
-        assertTrue("Latin poster text keeps tight negative tracking", latin.letterSpacing.value < 0f)
-
-        val hindi = posterExpressiveType(48.sp, fontFamily = null, complexScript = true)
-        assertEquals(TextUnit.Unspecified, hindi.letterSpacing)
-        assertTrue("Complex scripts get breathing room for matras", hindi.lineHeight.value > 48f)
-        assertEquals(LineHeightStyle.Default, hindi.lineHeightStyle)
     }
 }

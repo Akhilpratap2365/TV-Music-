@@ -182,88 +182,63 @@ fun TvDetailScreen(
         scope.launch {
             val c = mediaController ?: return@launch
             if (songs.isEmpty()) return@launch
-            if (enableShuffle) com.music.bitchord.playback.QueueShuffle.enableForNextQueue()
-            val safeIndex = index.coerceIn(songs.indices)
-            val isAppleQueue = isApple || songs.any { AppleMusicTvRepository.isAppleSong(it) }
-            val isSpotifyQueue = !isAppleQueue && (isSpotify || songs.any { SpotifyTvRepository.isSpotifySong(it) })
-            val isExternalQueue = isAppleQueue || isSpotifyQueue
-            val shuffleExternal = isExternalQueue && (enableShuffle || com.music.bitchord.playback.QueueShuffle.enabled.value) && songs.size > 1
-            val externalOrderedSongs = if (shuffleExternal) {
-                buildList(songs.size) {
-                    add(songs[safeIndex])
-                    addAll(songs.filterIndexed { i, _ -> i != safeIndex }.shuffled())
-                }
-            } else {
-                songs
-            }
-            val externalStartIndex = if (shuffleExternal) 0 else safeIndex
             val (readySongs, readyIndex) = when {
-                isAppleQueue -> AppleMusicTvRepository.resolvePlayableQueue(externalOrderedSongs, externalStartIndex)
-                isSpotifyQueue -> SpotifyTvRepository.resolvePlayableQueue(externalOrderedSongs, externalStartIndex)
-                else -> songs to safeIndex
+                isApple || songs.any { AppleMusicTvRepository.isAppleSong(it) } ->
+                    AppleMusicTvRepository.resolvePlayableQueue(songs, index)
+                isSpotify || songs.any { SpotifyTvRepository.isSpotifySong(it) } ->
+                    SpotifyTvRepository.resolvePlayableQueue(songs, index)
+                else -> songs to index
             }
             if (readySongs.isEmpty()) return@launch
             val currentTimeline = (0 until c.mediaItemCount).map { idx ->
                 c.getMediaItemAt(idx).toSong()
             }
             val sourceTitle = page?.title?.ifBlank { initialTitle } ?: initialTitle
-            val contextSource = com.music.bitchord.playback.QueueSource(
-                title = sourceTitle,
-                type = com.music.bitchord.data.model.PlaybackSourceType.BROWSE,
-                id = browseId,
-            )
             val built = com.music.bitchord.playback.QueueCoordinator.buildContextQueue(
                 currentTimeline = currentTimeline,
                 currentIndex = c.currentMediaItemIndex,
                 newContextSongs = readySongs,
                 selectedIndex = readyIndex,
-                contextSource = contextSource,
+                contextSource = com.music.bitchord.playback.QueueSource(
+                    title = sourceTitle,
+                    type = com.music.bitchord.data.model.PlaybackSourceType.BROWSE,
+                    id = browseId,
+                ),
+            )
+            val contextSource = com.music.bitchord.playback.QueueSource(
+                title = sourceTitle,
+                type = com.music.bitchord.data.model.PlaybackSourceType.BROWSE,
+                id = browseId,
             )
             if (built.timeline.isNotEmpty()) {
-                val hasRemainingExternal = isExternalQueue && externalOrderedSongs.size > externalStartIndex + 4
-                if (hasRemainingExternal) {
-                    com.music.bitchord.playback.PlaylistAutoplayGate.beginExternalQueueResolution()
-                }
-                try {
-                    c.playSongs(built.timeline, built.startIndex)
-                } catch (t: Throwable) {
-                    if (hasRemainingExternal) {
-                        com.music.bitchord.playback.PlaylistAutoplayGate.endExternalQueueResolution()
-                    }
-                    throw t
-                }
-                if (hasRemainingExternal) {
+                if (enableShuffle) com.music.bitchord.playback.QueueShuffle.enableForNextQueue()
+                c.playSongs(built.timeline, built.startIndex)
+                val isAppleQueue = isApple || songs.any { AppleMusicTvRepository.isAppleSong(it) }
+                val isSpotifyQueue = !isAppleQueue && (isSpotify || songs.any { SpotifyTvRepository.isSpotifySong(it) })
+                if ((isAppleQueue || isSpotifyQueue) && songs.size > index + 4) {
                     val firstPlayedId = built.timeline.getOrNull(built.startIndex)?.videoId
                     scope.launch {
-                        try {
-                            val appendBatch: suspend (List<Song>) -> Unit = { batch ->
-                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                    val currentIds = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }.toSet()
-                                    if (firstPlayedId != null && firstPlayedId !in currentIds) return@withContext
-                                    val curIdx = c.currentMediaItemIndex.coerceAtLeast(0)
-                                    for (rm in c.mediaItemCount - 1 downTo curIdx + 1) {
-                                        if (c.getMediaItemAt(rm).fromAutoplay) {
-                                            c.removeMediaItem(rm)
-                                        }
-                                    }
-                                    val insertAt = c.mediaItemCount
-                                    val items = batch.map { song ->
-                                        song.copy(
-                                            playbackSource = contextSource.title,
-                                            playbackSourceType = contextSource.type,
-                                            playbackSourceId = contextSource.id,
-                                        ).asQueueEntry(com.music.bitchord.data.model.QueueTier.CONTEXT).toMediaItem()
-                                    }
-                                    c.addMediaItems(insertAt, items)
+                        val appendBatch: suspend (List<Song>) -> Unit = { batch ->
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                val currentIds = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }.toSet()
+                                if (firstPlayedId != null && firstPlayedId !in currentIds) return@withContext
+                                val insertAt = (0 until c.mediaItemCount)
+                                    .firstOrNull { c.getMediaItemAt(it).fromAutoplay }
+                                    ?: c.mediaItemCount
+                                val items = batch.map { song ->
+                                    song.copy(
+                                        playbackSource = contextSource.title,
+                                        playbackSourceType = contextSource.type,
+                                        playbackSourceId = contextSource.id,
+                                    ).asQueueEntry(com.music.bitchord.data.model.QueueTier.CONTEXT).toMediaItem()
                                 }
+                                c.addMediaItems(insertAt, items)
                             }
-                            if (isAppleQueue) {
-                                AppleMusicTvRepository.resolveRemainingPlayableSongs(externalOrderedSongs, externalStartIndex, onBatchResolved = appendBatch)
-                            } else {
-                                SpotifyTvRepository.resolveRemainingPlayableSongs(externalOrderedSongs, externalStartIndex, onBatchResolved = appendBatch)
-                            }
-                        } finally {
-                            com.music.bitchord.playback.PlaylistAutoplayGate.endExternalQueueResolution()
+                        }
+                        if (isAppleQueue) {
+                            AppleMusicTvRepository.resolveRemainingPlayableSongs(songs, index, onBatchResolved = appendBatch)
+                        } else {
+                            SpotifyTvRepository.resolveRemainingPlayableSongs(songs, index, onBatchResolved = appendBatch)
                         }
                     }
                 }
@@ -379,7 +354,7 @@ private fun TvReleaseContent(
                     summary = songs.summary(),
                     description = page?.description,
                     canPlay = songs.isNotEmpty(),
-                    onPlay = { com.music.bitchord.playback.QueueShuffle.disableForNextQueue(); onPlay(songs, 0) },
+                    onPlay = { onPlay(songs, 0) },
                     onShuffle = { onShuffle(songs) },
                     onActionsFocused = { scope.launch { listState.animateScrollToItem(0) } },
                 )

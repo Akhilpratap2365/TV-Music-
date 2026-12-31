@@ -1222,134 +1222,57 @@ fun TvDiscordDialog(onDismiss: () -> Unit) {
 fun TvPhoneRemoteDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val endpoint by TvAuthServer.endpoint.collectAsState()
-    val connectedDevice by TvAuthServer.connectedDeviceName.collectAsState()
     val remoteUrl = remember(endpoint) {
         endpoint?.let { ep -> TvAuthServer.buildRemoteUrl(ep.ip, ep.port, ep.pairingToken) }
     }
     LaunchedEffect(Unit) {
         TvAuthServer.ensureStarted(context = context)
-        TvAuthServer.refreshConnectedDeviceState()
-        while (true) {
-            delay(3_000L)
-            TvAuthServer.refreshConnectedDeviceState()
-        }
     }
 
     TvDialog(
         title = "Phone Remote",
-        message = if (connectedDevice != null) {
-            "A phone is currently paired and controlling TV Music+ on this Wi-Fi."
-        } else {
-            "Scan with your phone on the same Wi-Fi to control playback, queue playlists, and sync settings."
-        },
+        message = "Scan with your phone camera (no app needed) on the same Wi-Fi to control playback and search songs.",
         width = 576.dp,
         onDismissRequest = onDismiss,
     ) {
-        if (connectedDevice != null) {
-            Column(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .size(164.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .padding(horizontal = 20.dp, vertical = 22.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .background(Color.White),
+                contentAlignment = Alignment.Center,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF34C759)),
-                    )
+                if (remoteUrl != null) {
+                    TvQrCodeView(content = remoteUrl, size = 148.dp)
+                } else {
+                    TvActivityIndicator(color = Color.Black)
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TvStep(1, "Connect your phone to the same Wi-Fi as this TV.")
+                TvStep(2, "Scan the QR code with your phone camera (opens in Chrome/Safari).")
+                TvStep(3, "Use Play, Pause, Next, Previous, Seek, and Search from your phone.")
+                if (endpoint != null) {
                     Text(
-                        text = "Connected",
+                        text = "http://${endpoint!!.ip}:${endpoint!!.port}/remote",
                         style = TvType.Caption,
-                        color = Color(0xFF34C759),
+                        color = TvGlass.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    text = connectedDevice!!,
-                    style = TvType.Title,
-                    color = TvGlass.TextPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "Playback controls, playlists, AutoMix, and audio settings are synced live with this device.",
-                    style = TvType.Callout,
-                    color = TvGlass.TextSecondary,
-                )
-            }
-            Spacer(modifier = Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvDialogButton(
-                    text = "Refresh",
-                    onClick = {
-                        TvAuthServer.ensureStarted(context = context)
-                        TvAuthServer.refreshConnectedDeviceState()
-                    },
-                )
-                TvDialogButton(
-                    text = "Disconnect",
-                    onClick = {
-                        TvAuthServer.disconnectActiveClient(rotateToken = true)
-                    },
-                )
-                TvDialogButton(text = "Done", onClick = onDismiss, initialFocus = true)
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(164.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (remoteUrl != null) {
-                        TvQrCodeView(content = remoteUrl, size = 148.dp)
-                    } else {
-                        TvActivityIndicator(color = Color.Black)
-                    }
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    TvStep(1, "Connect your phone to the same Wi-Fi as this TV.")
-                    TvStep(2, "Scan the QR code in Music+ Remote tab or your phone camera.")
-                    TvStep(3, "Control playback, queue playlists, and sync settings live.")
-                    if (endpoint != null) {
-                        Text(
-                            text = "http://${endpoint!!.ip}:${endpoint!!.port}/remote",
-                            style = TvType.Caption,
-                            color = TvGlass.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvDialogButton(
-                    text = "Refresh",
-                    onClick = {
-                        TvAuthServer.rotateSessionToken()
-                        TvAuthServer.ensureStarted(context = context)
-                        TvAuthServer.refreshConnectedDeviceState()
-                    },
-                )
-                TvDialogButton(text = "Done", onClick = onDismiss, initialFocus = true)
             }
         }
+        Spacer(modifier = Modifier.height(18.dp))
+        TvDialogButton(text = "Done", onClick = onDismiss, initialFocus = true)
     }
 }
 

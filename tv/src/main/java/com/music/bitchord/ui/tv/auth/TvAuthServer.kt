@@ -109,7 +109,7 @@ object TvAuthServer {
     private const val MAX_REQUEST_LINE_BYTES = 2_048
     private const val MAX_HEADER_LINES = 64
     private const val MAX_HEADER_LINE_BYTES = 4_096
-    private const val MAX_BODY_BYTES = 524_288
+    private const val MAX_BODY_BYTES = 65_536
 
     private val VIRTUAL_IFACE_PREFIXES = listOf(
         "tun", "tap", "ppp", "wg", "rmnet", "veth", "docker", "br-", "p2p", "dummy", "lo",
@@ -171,9 +171,6 @@ object TvAuthServer {
     private val _endpoint = MutableStateFlow<TvServerEndpoint?>(null)
     val endpoint: StateFlow<TvServerEndpoint?> = _endpoint.asStateFlow()
 
-    private val _connectedDeviceName = MutableStateFlow<String?>(null)
-    val connectedDeviceName: StateFlow<String?> = _connectedDeviceName.asStateFlow()
-
     // Separate, verified suspend remote callbacks (bound to real MediaController / Activity by TvApp)
     @Volatile
     var onPlayAction: (suspend () -> TvCommandResult)? = null
@@ -195,9 +192,6 @@ object TvAuthServer {
 
     @Volatile
     var onPlaySongAction: (suspend (Song) -> TvCommandResult)? = null
-
-    @Volatile
-    var onPlayQueueAction: (suspend (List<Song>, Int, Boolean, String?) -> TvCommandResult)? = null
 
     @Volatile
     var onPlayNextSongAction: (suspend (Song) -> TvCommandResult)? = null
@@ -241,46 +235,10 @@ object TvAuthServer {
             sessionToken = generateSessionToken()
             sessionTokenIssuedAtMs = System.currentTimeMillis()
             sessionRevoked = false
-            synchronized(clientLockMonitor) {
-                activeClientId = null
-                activeClientName = ""
-                activeClientLastSeenMs = 0L
-                _connectedDeviceName.value = null
-            }
             val sock = serverSocket
             val info = activeAddressInfo
             if (isRunning.get() && sock != null && !sock.isClosed && info != null) {
                 _endpoint.value = TvServerEndpoint(sock.localPort, info.ip, sessionToken)
-            }
-        }
-    }
-
-    /** Disconnects any currently paired phone and optionally rotates the QR session token. */
-    fun disconnectActiveClient(rotateToken: Boolean = true) {
-        synchronized(clientLockMonitor) {
-            activeClientId = null
-            activeClientName = ""
-            activeClientLastSeenMs = 0L
-            _connectedDeviceName.value = null
-        }
-        if (rotateToken) {
-            rotateSessionToken()
-        }
-    }
-
-    /** Re-evaluates the active phone lock TTL and clears the connected state if the phone timed out. */
-    fun refreshConnectedDeviceState() {
-        val now = System.currentTimeMillis()
-        synchronized(clientLockMonitor) {
-            val current = activeClientId
-            val expired = current == null || (now - activeClientLastSeenMs) > CLIENT_LOCK_TTL_MS
-            if (expired) {
-                activeClientId = null
-                activeClientName = ""
-                activeClientLastSeenMs = 0L
-                _connectedDeviceName.value = null
-            } else {
-                _connectedDeviceName.value = activeClientName.ifBlank { "Phone Remote" }
             }
         }
     }
@@ -291,12 +249,6 @@ object TvAuthServer {
             sessionRevoked = true
             sessionToken = generateSessionToken()
             sessionTokenIssuedAtMs = 0L
-            synchronized(clientLockMonitor) {
-                activeClientId = null
-                activeClientName = ""
-                activeClientLastSeenMs = 0L
-                _connectedDeviceName.value = null
-            }
         }
     }
 
@@ -849,7 +801,6 @@ object TvAuthServer {
                         activeClientId = clientId
                         activeClientName = clientName
                         activeClientLastSeenMs = now
-                        _connectedDeviceName.value = clientName.ifBlank { "Phone Remote" }
                         null
                     }
                 }
@@ -886,7 +837,6 @@ object TvAuthServer {
                             activeClientId = null
                             activeClientName = ""
                             activeClientLastSeenMs = 0L
-                            _connectedDeviceName.value = null
                         }
                     }
                     sendJsonResponse(output, 200, "OK", """{"disconnected":true}""")
@@ -1076,62 +1026,6 @@ object TvAuthServer {
                     sendCommandResult(output, result)
                 }
 
-                // 5a. API: Play Full Playlist / Queue from Phone Remote
-                path == "/api/play_queue" && method == "POST" -> {
-                    val tracksRaw = parseFormParam(requestBody, "tracksJson")
-                    if (tracksRaw.isNullOrBlank()) {
-                        sendCommandResult(output, TvCommandResult(TvCommandStatus.INVALID, "Missing tracksJson"))
-                        return
-                    }
-                    val handler = onPlayQueueAction
-                    if (handler == null) {
-                        sendCommandResult(output, TvCommandResult(TvCommandStatus.UNAVAILABLE, "TV player unavailable"))
-                        return
-                    }
-                    val startIndex = parseFormParam(requestBody, "startIndex")?.toIntOrNull() ?: 0
-                    val shuffleRaw = parseFormParam(requestBody, "shuffle")?.trim()?.lowercase()
-                    val shuffle = shuffleRaw == "1" || shuffleRaw == "true"
-                    val sourceTitle = parseFormParam(requestBody, "sourceTitle")?.takeIf { it.isNotBlank() }?.take(200)
-                    val songs = runCatching {
-                        val arr = JSONArray(tracksRaw)
-                        buildList(arr.length().coerceAtMost(200)) {
-                            for (i in 0 until arr.length().coerceAtMost(200)) {
-                                val obj = arr.optJSONObject(i) ?: continue
-                                val vid = obj.optString("videoId").trim()
-                                if (vid.isBlank()) continue
-                                val t = obj.optString("title").ifBlank { "Track" }.take(200)
-                                val a = obj.optString("artist").take(200)
-                                val th = obj.optString("thumbnailUrl")
-                                    .takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                                val su = obj.optString("streamUrl")
-                                    .takeIf { it.startsWith("http://") || it.startsWith("https://") }
-                                add(
-                                    Song(
-                                        videoId = vid,
-                                        title = t,
-                                        artist = a,
-                                        thumbnailUrl = th,
-                                        localUri = su,
-                                        playbackSource = sourceTitle,
-                                        playbackSourceType = com.music.bitchord.data.model.PlaybackSourceType.BROWSE,
-                                    ),
-                                )
-                            }
-                        }
-                    }.getOrElse { emptyList() }
-                    if (songs.isEmpty()) {
-                        sendCommandResult(output, TvCommandResult(TvCommandStatus.INVALID, "Empty playlist"))
-                        return
-                    }
-                    val result = runBlocking(Dispatchers.IO) {
-                        withTimeoutOrNull(PLAY_TIMEOUT_MS) {
-                            runCatching { handler.invoke(songs, startIndex, shuffle, sourceTitle) }
-                                .getOrElse { TvCommandResult(TvCommandStatus.FAILED, "Playlist playback failed") }
-                        }
-                    }
-                    sendCommandResult(output, result)
-                }
-
                 // 5b. API: Play Next Song from Phone Search
                 path == "/api/play_next" && method == "POST" -> {
                     val videoId = parseFormParam(requestBody, "videoId")
@@ -1219,105 +1113,6 @@ object TvAuthServer {
                     val parsed = com.music.bitchord.data.settings.TvMusicSource.fromId(srcRaw)
                     com.music.bitchord.data.settings.TvSettings.setTvMusicSource(parsed)
                     sendCommandResult(output, TvCommandResult(TvCommandStatus.EXECUTED, "Switched TV to ${parsed.label}"))
-                }
-
-                // 5f. API: Sync all shared Playback, Audio Engine, Lyrics & Visual settings from connected Phone
-                path == "/api/sync-settings" && method == "POST" -> {
-                    fun parseBoolParam(key: String): Boolean? =
-                        when (parseFormParam(requestBody, key)?.trim()?.lowercase()) {
-                            "1", "true" -> true
-                            "0", "false" -> false
-                            else -> null
-                        }
-                    parseBoolParam("smartFadeEnabled")?.let {
-                        com.music.bitchord.data.settings.AppSettings.setSmartFadeEnabled(it)
-                    }
-                    parseFormParam(requestBody, "crossfadeSeconds")?.trim()?.toIntOrNull()?.let { sec ->
-                        com.music.bitchord.data.settings.AppSettings.setCrossfadeSeconds(sec.coerceIn(0, 12))
-                    }
-                    parseFormParam(requestBody, "automixPerformanceMode")?.trim()?.let { raw ->
-                        runCatching {
-                            com.music.bitchord.data.settings.AutomixPerformanceMode.valueOf(raw)
-                        }.getOrNull()?.let { mode ->
-                            com.music.bitchord.data.settings.AppSettings.setAutomixPerformanceMode(mode)
-                        }
-                    }
-                    parseBoolParam("autoplay")?.let {
-                        com.music.bitchord.data.settings.AppSettings.setAutoplay(it)
-                    }
-                    parseFormParam(requestBody, "autoplayMode")?.trim()?.let { raw ->
-                        runCatching {
-                            com.music.bitchord.data.model.AutoplayMode.valueOf(raw)
-                        }.getOrNull()?.let { mode ->
-                            com.music.bitchord.data.settings.AppSettings.setAutoplayMode(mode)
-                        }
-                    }
-                    parseBoolParam("skipSilence")?.let {
-                        com.music.bitchord.data.settings.AppSettings.setSkipSilence(it)
-                    }
-                    parseFormParam(requestBody, "audioQuality")?.trim()?.let { raw ->
-                        runCatching {
-                            com.music.bitchord.data.settings.AudioQuality.valueOf(raw)
-                        }.getOrNull()?.let { q ->
-                            com.music.bitchord.data.settings.AppSettings.setAudioQualityWifi(q)
-                            com.music.bitchord.data.settings.AppSettings.setAudioQualityCellular(q)
-                        }
-                    }
-                    parseFormParam(requestBody, "outputPcmMode")?.trim()?.let { raw ->
-                        runCatching {
-                            com.music.bitchord.data.settings.OutputPcmMode.valueOf(raw)
-                        }.getOrNull()?.let { mode ->
-                            com.music.bitchord.data.settings.AppSettings.setOutputPcmMode(mode)
-                        }
-                    }
-                    parseBoolParam("dolbyAtmos")?.let {
-                        com.music.bitchord.data.settings.AppSettings.setDolbyAtmos(it)
-                    }
-                    parseBoolParam("equalizerEnabled")?.let {
-                        com.music.bitchord.data.settings.AppSettings.setEqualizerEnabled(it)
-                    }
-                    parseBoolParam("spatialAudio")?.let {
-                        com.music.bitchord.data.settings.AppSettings.setSpatialAudio(it)
-                    }
-                    parseBoolParam("loudnessNormalization")?.let {
-                        com.music.bitchord.data.settings.AppSettings.setLoudnessNormalization(it)
-                    }
-                    parseFormParam(requestBody, "replayGainMode")?.trim()?.let { raw ->
-                        runCatching {
-                            com.music.bitchord.data.settings.ReplayGainMode.valueOf(raw)
-                        }.getOrNull()?.let { mode ->
-                            com.music.bitchord.data.settings.AppSettings.setReplayGainMode(mode)
-                        }
-                    }
-                    parseFormParam(requestBody, "replayGainPreampDb")?.trim()?.toFloatOrNull()?.let { db ->
-                        com.music.bitchord.data.settings.AppSettings.setReplayGainPreampDb(db.coerceIn(-12f, 12f))
-                    }
-                    parseBoolParam("syncedLyrics")?.let {
-                        com.music.bitchord.data.settings.AppSettings.setSyncedLyrics(it)
-                    }
-                    parseFormParam(requestBody, "lyricsStyle")?.trim()?.let { raw ->
-                        runCatching {
-                            com.music.bitchord.data.settings.LyricsStyle.valueOf(raw)
-                        }.getOrNull()?.let { style ->
-                            com.music.bitchord.data.settings.AppSettings.setLyricsStyle(style)
-                        }
-                    }
-                    parseBoolParam("autoTranslateLyrics")?.let {
-                        com.music.bitchord.data.settings.AppSettings.setAutoTranslateLyrics(it)
-                    }
-                    parseBoolParam("autoRomanizeLyrics")?.let {
-                        com.music.bitchord.data.settings.AppSettings.setAutoRomanizeLyrics(it)
-                    }
-                    parseBoolParam("swapTranslatedLyrics")?.let {
-                        com.music.bitchord.data.settings.AppSettings.setSwapTranslatedLyrics(it)
-                    }
-                    parseBoolParam("animatedCanvas")?.let {
-                        com.music.bitchord.data.settings.AppSettings.setAnimatedCanvas(it)
-                    }
-                    parseBoolParam("showNerdStats")?.let {
-                        com.music.bitchord.data.settings.AppSettings.setShowNerdStats(it)
-                    }
-                    sendCommandResult(output, TvCommandResult(TvCommandStatus.EXECUTED, "Synced all settings"))
                 }
 
                 // 6. Auth Cookie Submission
