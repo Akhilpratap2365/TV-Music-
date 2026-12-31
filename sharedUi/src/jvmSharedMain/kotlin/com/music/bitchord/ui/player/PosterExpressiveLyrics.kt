@@ -99,16 +99,77 @@ internal fun posterExpressiveType(
     size: TextUnit,
     fontFamily: FontFamily?,
     weight: FontWeight = FontWeight.Bold,
+    complexScript: Boolean = false,
 ): TextStyle = TextStyle(
     fontFamily = fontFamily,
     fontSize = size,
-    lineHeight = size * 0.96f,
+    lineHeight = if (complexScript) size * 1.18f else size * 0.96f,
     fontWeight = weight,
-    letterSpacing = (-0.035).em,
-    platformStyle = posterPlatformTextStyle(),
-    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+    letterSpacing = if (complexScript) TextUnit.Unspecified else (-0.035).em,
+    platformStyle = if (complexScript) null else posterPlatformTextStyle(),
+    lineHeightStyle = if (complexScript) {
+        LineHeightStyle.Default
+    } else {
+        LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
+    },
     textMotion = TextMotion.Animated,
 )
+
+/**
+ * Measures a single poster word without allowing Android's StaticLayout to wrap and
+ * silently truncate multi-akshara words (e.g. Devanagari/Hindi, Indic, Arabic, Thai)
+ * after the first syllable when shaped run width exceeds maxIntrinsicWidth.
+ */
+private fun measurePosterWordLayout(
+    measurer: TextMeasurer,
+    text: String,
+    style: TextStyle,
+): TextLayoutResult {
+    var layout = measurer.measure(
+        text = text,
+        style = style,
+        overflow = TextOverflow.Visible,
+        softWrap = false,
+        maxLines = 1,
+        constraints = Constraints(),
+    )
+    if (text.isEmpty()) return layout
+    val truncated = layout.lineCount == 0 ||
+        layout.getLineEnd(0) < text.length ||
+        layout.didOverflowWidth ||
+        layout.didOverflowHeight
+    if (!truncated) return layout
+
+    var targetW = max(layout.size.width, 1)
+    repeat(4) {
+        targetW += max(32, (targetW * 0.4f).roundToInt())
+        val retry = measurer.measure(
+            text = text,
+            style = style,
+            overflow = TextOverflow.Visible,
+            softWrap = false,
+            maxLines = 1,
+            constraints = Constraints(minWidth = targetW, maxWidth = targetW),
+        )
+        layout = retry
+        val stillTruncated = retry.lineCount == 0 ||
+            retry.getLineEnd(0) < text.length ||
+            retry.didOverflowWidth ||
+            retry.didOverflowHeight
+        if (!stillTruncated) return retry
+    }
+    return layout
+}
+
+private fun posterLayoutWidth(layout: TextLayoutResult): Float =
+    if (layout.lineCount > 0) {
+        max(layout.getLineRight(0) - layout.getLineLeft(0), 1f)
+    } else {
+        layout.size.width.toFloat().coerceAtLeast(1f)
+    }
+
+private fun posterLayoutLeft(layout: TextLayoutResult): Float =
+    if (layout.lineCount > 0) layout.getLineLeft(0) else 0f
 
 /** First-strong LTR directionality check matching Mochy's poster RTL detection. */
 internal fun posterIsRtlText(text: CharSequence): Boolean {
@@ -216,8 +277,17 @@ private object PosterTitleFitCache {
     }
 }
 
-private fun titleWordStyle(size: TextUnit, scale: Float, fontFamily: FontFamily?): TextStyle =
-    posterExpressiveType(size * scale, fontFamily, if (scale > 1f) FontWeight.Black else FontWeight.Bold)
+private fun titleWordStyle(
+    size: TextUnit,
+    scale: Float,
+    fontFamily: FontFamily?,
+    complexScript: Boolean = false,
+): TextStyle = posterExpressiveType(
+    size = size * scale,
+    fontFamily = fontFamily,
+    weight = if (scale > 1f) FontWeight.Black else FontWeight.Bold,
+    complexScript = complexScript,
+)
 
 internal fun binarySearchMaxFit(
     minValue: Float,
@@ -270,14 +340,12 @@ private fun posterTitleFits(
     var rowHeight = 0f
     var total = 0f
     words.forEachIndexed { i, word ->
-        val layout = measurer.measure(
+        val layout = measurePosterWordLayout(
+            measurer,
             word,
-            titleWordStyle(size, scales[i], fontFamily),
-            maxLines = 1,
-            softWrap = false,
-            constraints = Constraints(),
+            titleWordStyle(size, scales[i], fontFamily, complexScript = !posterSplitsIntoLetters(word)),
         )
-        val w = layout.size.width.toFloat()
+        val w = posterLayoutWidth(layout)
         if (w > maxWidth) return false
         if (rowWidth > 0f && rowWidth + spacing + w > maxWidth) {
             total += rowHeight
@@ -352,9 +420,10 @@ internal fun PosterExpressiveTitle(
                     Text(
                         text = word,
                         color = color,
-                        style = titleWordStyle(fitted, scales[index], fontFamily),
+                        style = titleWordStyle(fitted, scales[index], fontFamily, complexScript = !posterSplitsIntoLetters(word)),
                         maxLines = 1,
                         softWrap = false,
+                        overflow = TextOverflow.Visible,
                         modifier = Modifier.graphicsLayer {
                             if (!reduceMotion) {
                                 val delay = index * 0.09f
@@ -955,12 +1024,13 @@ private fun measurePosterLine(
         val (text, alpha) = subEntry ?: return emptyList()
         val subFloorPx = minOf(subMinFloorPx, candidateBase * 0.65f)
         val subPx = (candidateBase * 0.32f).coerceIn(subFloorPx, subMaxPx)
+        val subComplex = !posterSplitsIntoLetters(text)
         val style = TextStyle(
             fontFamily = fontFamily,
             fontSize = with(density) { subPx.toSp() },
-            lineHeight = with(density) { (subPx * 1.22f).toSp() },
+            lineHeight = with(density) { (subPx * if (subComplex) 1.32f else 1.22f).toSp() },
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.02).em,
+            letterSpacing = if (subComplex) TextUnit.Unspecified else (-0.02).em,
             color = color,
             textAlign = align,
             textMotion = TextMotion.Animated,
@@ -976,8 +1046,13 @@ private fun measurePosterLine(
     }
 
     val scales = posterWordScales(words.map { it.text })
-    fun style(i: Int, base: Float) =
-        posterExpressiveType(with(density) { (base * scales[i]).toSp() }, fontFamily, FontWeight.Bold).copy(color = color)
+    val wordComplex = BooleanArray(words.size) { i -> !posterSplitsIntoLetters(words[i].text) }
+    fun style(i: Int, base: Float) = posterExpressiveType(
+        size = with(density) { (base * scales[i]).toSp() },
+        fontFamily = fontFamily,
+        weight = FontWeight.Bold,
+        complexScript = wordComplex[i],
+    ).copy(color = color)
 
     class LineFit(
         val base: Float,
@@ -993,10 +1068,10 @@ private fun measurePosterLine(
         val subsHeight = subs.sumOf { it.layout.size.height } + subs.size * subGap
         val lineHeightBudget = (maxHeight - subsHeight).coerceAtLeast(maxHeight * 0.60f)
         val wholes = words.mapIndexed { i, w ->
-            measurer.measure(w.text, style(i, candidateBase), maxLines = 1, softWrap = false, constraints = Constraints())
+            measurePosterWordLayout(measurer, w.text, style(i, candidateBase))
         }
         val space = candidateBase * 0.26f
-        val wordWidths = FloatArray(words.size) { i -> wholes[i].size.width.toFloat() }
+        val wordWidths = FloatArray(words.size) { i -> posterLayoutWidth(wholes[i]) }
         val rows = balancedPosterWrap(wordWidths, space, fitWidth)
         var row = -1
         var rowHeight = 0f
@@ -1062,7 +1137,7 @@ private fun measurePosterLine(
             word = w,
             letters = letters,
             letterX = letterX,
-            width = whole.size.width.toFloat(),
+            width = posterLayoutWidth(whole),
             height = whole.size.height.toFloat(),
             baseline = whole.firstBaseline,
             rest = if (scales[i] > 1f) 1f / scales[i] else 1f,
@@ -1778,7 +1853,7 @@ private fun DrawScope.drawPosterWord(
     var glowing = false
     for (i in 0 until n) {
         val lx = cell.letterX[i]
-        val lw = cell.letters[i].size.width.toFloat()
+        val lw = posterLayoutWidth(cell.letters[i])
         val c = i.toFloat()
         if (reduceMotion) {
             cell.lift[i] = 0f
@@ -1845,7 +1920,7 @@ private fun DrawScope.drawPosterLetters(
             if (pass == PosterLetterPass.Glow && glow == 0f) continue
             val layout = cell.letters[i]
             val lx = cell.letterX[i]
-            val lw = layout.size.width.toFloat()
+            val lw = posterLayoutWidth(layout)
             val lh = layout.size.height.toFloat()
             val zoom = cell.zoom[i]
             val shadow = if (pass == PosterLetterPass.Shadowed && glow > 0f) {
@@ -1853,6 +1928,8 @@ private fun DrawScope.drawPosterLetters(
             } else {
                 Shadow.None
             }
+            val layoutOffsetX = if (cell.letters.size == 1) posterLayoutLeft(layout) else 0f
+            val drawTopLeft = if (layoutOffsetX != 0f) Offset(-layoutOffsetX, 0f) else Offset.Zero
             withTransform({
                 translate(lx, -cell.lift[i])
                 scale(zoom, zoom, pivot = Offset(lw / 2f, lh * 0.85f))
@@ -1861,15 +1938,17 @@ private fun DrawScope.drawPosterLetters(
                     lx + lw <= litFrom -> drawText(
                         layout,
                         color = if (pass == PosterLetterPass.Glow) color.copy(alpha = POSTER_GLOW_ALPHA * glow) else color,
+                        topLeft = drawTopLeft,
                         shadow = shadow,
                     )
-                    lx >= front -> drawText(layout, color = dim, shadow = Shadow.None)
+                    lx >= front -> drawText(layout, color = dim, topLeft = drawTopLeft, shadow = Shadow.None)
                     else -> {
-                        val litX = if (cell.rtl) cell.width - litFrom - lx else litFrom - lx
-                        val frontX = if (cell.rtl) cell.width - front - lx else front - lx
+                        val litX = (if (cell.rtl) cell.width - litFrom - lx else litFrom - lx) + layoutOffsetX
+                        val frontX = (if (cell.rtl) cell.width - front - lx else front - lx) + layoutOffsetX
                         drawText(
                             layout,
                             brush = Brush.horizontalGradient(0f to color, 1f to dim, startX = litX, endX = frontX),
+                            topLeft = drawTopLeft,
                             alpha = if (pass == PosterLetterPass.Glow) POSTER_GLOW_ALPHA * glow else Float.NaN,
                             shadow = shadow,
                         )

@@ -11,6 +11,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -70,7 +71,7 @@ fun TvVinylTurntableStage(
     val foreground = rememberIsForeground()
     LaunchedEffect(isPlaying, foreground, reduceMotion, durationMs) {
         if (isPlaying && foreground && !reduceMotion && durationMs > 0L) {
-            while (true) withFrameNanos { if (it - frame.longValue >= 33_000_000L) frame.longValue = it }
+            while (true) withFrameNanos { if (it - frame.longValue >= 100_000_000L) frame.longValue = it }
         }
     }
     LaunchedEffect(style, albumKey, palette, artworkUrl != null) {
@@ -78,12 +79,19 @@ fun TvVinylTurntableStage(
             prebakeVinylWax(style, albumKey, palette, artworkUrl != null)
         }
     }
-    val shown: () -> Float = {
-        if (durationMs <= 0L) {
-            0f
-        } else {
-            val ms = scrubTargetMs ?: carriedPlaybackMs(position, isPlaying, frame.longValue, durationMs)
-            (ms.toFloat() / durationMs).coerceIn(0f, 1f)
+    val posState = rememberUpdatedState(position)
+    val playingState = rememberUpdatedState(isPlaying)
+    val durationState = rememberUpdatedState(durationMs)
+    val scrubState = rememberUpdatedState(scrubTargetMs)
+    val shown: () -> Float = remember {
+        {
+            val dur = durationState.value
+            if (dur <= 0L) {
+                0f
+            } else {
+                val ms = scrubState.value ?: carriedPlaybackMs(posState.value, playingState.value, frame.longValue, dur)
+                (ms.toFloat() / dur).coerceIn(0f, 1f)
+            }
         }
     }
 
@@ -162,15 +170,22 @@ fun TvTapeDeckStage(
     }
     LaunchedEffect(isPlaying, foreground, reduceMotion, durationMs) {
         if (isPlaying && foreground && !reduceMotion && durationMs > 0L) {
-            while (true) withFrameNanos { if (it - frame.longValue >= 33_000_000L) frame.longValue = it }
+            while (true) withFrameNanos { if (it - frame.longValue >= 100_000_000L) frame.longValue = it }
         }
     }
-    val shown: () -> Float = {
-        if (durationMs <= 0L) {
-            0f
-        } else {
-            val ms = scrubTargetMs ?: carriedPlaybackMs(position, isPlaying, frame.longValue, durationMs)
-            (ms.toFloat() / durationMs).coerceIn(0f, 1f)
+    val posState = rememberUpdatedState(position)
+    val playingState = rememberUpdatedState(isPlaying)
+    val durationState = rememberUpdatedState(durationMs)
+    val scrubState = rememberUpdatedState(scrubTargetMs)
+    val shown: () -> Float = remember {
+        {
+            val dur = durationState.value
+            if (dur <= 0L) {
+                0f
+            } else {
+                val ms = scrubState.value ?: carriedPlaybackMs(posState.value, playingState.value, frame.longValue, dur)
+                (ms.toFloat() / dur).coerceIn(0f, 1f)
+            }
         }
     }
 
@@ -236,15 +251,22 @@ fun TvSpeakerStage(
     LaunchedEffect(isPlaying, foreground, reduceMotion, durationMs) {
         if (isPlaying && foreground && !reduceMotion && durationMs > 0L) {
             // The arc creeps along by a few pixels a second; the cone keeps its own, faster clock.
-            while (true) withFrameNanos { if (it - frame.longValue >= 33_000_000L) frame.longValue = it }
+            while (true) withFrameNanos { if (it - frame.longValue >= 100_000_000L) frame.longValue = it }
         }
     }
-    val shown: () -> Float = {
-        if (durationMs <= 0L) {
-            0f
-        } else {
-            val ms = scrubTargetMs ?: carriedPlaybackMs(position, isPlaying, frame.longValue, durationMs)
-            (ms.toFloat() / durationMs).coerceIn(0f, 1f)
+    val posState = rememberUpdatedState(position)
+    val playingState = rememberUpdatedState(isPlaying)
+    val durationState = rememberUpdatedState(durationMs)
+    val scrubState = rememberUpdatedState(scrubTargetMs)
+    val shown: () -> Float = remember {
+        {
+            val dur = durationState.value
+            if (dur <= 0L) {
+                0f
+            } else {
+                val ms = scrubState.value ?: carriedPlaybackMs(posState.value, playingState.value, frame.longValue, dur)
+                (ms.toFloat() / dur).coerceIn(0f, 1f)
+            }
         }
     }
 
@@ -332,7 +354,7 @@ fun TvPosterArtworkPanel(
     val frame = remember { mutableLongStateOf(0L) }
     LaunchedEffect(isPlaying, foreground, reduceMotion, durationMs) {
         if (isPlaying && foreground && !reduceMotion && durationMs > 0L) {
-            while (true) withFrameNanos { if (it - frame.longValue >= 33_000_000L) frame.longValue = it }
+            while (true) withFrameNanos { if (it - frame.longValue >= 100_000_000L) frame.longValue = it }
         }
     }
 
@@ -354,7 +376,7 @@ fun TvPosterArtworkPanel(
             return@LaunchedEffect
         }
         var lastNs = 0L
-        val minStepNs = 16_000_000L
+        val minStepNs = 33_000_000L
         while (true) {
             val now = withFrameNanos { it }
             if (lastNs != 0L && now - lastNs < minStepNs) continue
@@ -376,12 +398,19 @@ fun TvPosterArtworkPanel(
         }
     }
 
-    val shown: () -> Float = {
-        if (durationMs <= 0L) {
-            0f
-        } else {
-            val ms = scrubTargetMs ?: carriedPlaybackMs(position, isPlaying, frame.longValue, durationMs)
-            (ms.toFloat() / durationMs).coerceIn(0f, 1f)
+    val posState = rememberUpdatedState(position)
+    val playingState = rememberUpdatedState(isPlaying)
+    val durationState = rememberUpdatedState(durationMs)
+    val scrubState = rememberUpdatedState(scrubTargetMs)
+    val shown: () -> Float = remember {
+        {
+            val dur = durationState.value
+            if (dur <= 0L) {
+                0f
+            } else {
+                val ms = scrubState.value ?: carriedPlaybackMs(posState.value, playingState.value, frame.longValue, dur)
+                (ms.toFloat() / dur).coerceIn(0f, 1f)
+            }
         }
     }
 

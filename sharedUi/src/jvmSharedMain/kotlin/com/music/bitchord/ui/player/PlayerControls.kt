@@ -160,6 +160,14 @@ private const val AUTOPLAY_TAP_WINDOW_MS = 700L
  * "Playing from …", "Played by …" or the radio station — what the player is
  * playing *out of*, in the words the caption uses.
  */
+private fun isMusicProviderName(label: String?): Boolean {
+    val normalized = label?.trim()?.lowercase(Locale.ROOT) ?: return false
+    return normalized == "youtube" ||
+        normalized == "youtube music" ||
+        normalized == "apple music" ||
+        normalized == "spotify"
+}
+
 @Composable
 internal fun playbackOriginText(song: Song, playedBy: String?): String =
     playedBy?.let {
@@ -168,7 +176,9 @@ internal fun playbackOriginText(song: Song, playedBy: String?): String =
         stringResource(Res.string.playing_radio, it)
     } ?: stringResource(
         Res.string.playing_from,
-        song.playbackSource ?: song.albumName ?: stringResource(Res.string.queue),
+        song.playbackSource?.takeUnless(::isMusicProviderName)
+            ?: song.albumName?.takeUnless(::isMusicProviderName)
+            ?: stringResource(Res.string.queue),
     )
 
 /**
@@ -2106,32 +2116,22 @@ private fun LosslessOrStats(
             animated = false,
             modifier = modifier,
         )
-        nerdStats?.isLossless == true -> LosslessLabel(
-            // Same line Tidal, Qobuz and Apple Music draw it at — see
-            // [NerdStats.Snapshot.isHiRes].
-            text = stringResource(if (nerdStats.isHiRes) Res.string.hi_res_lossless else Res.string.lossless),
-            iconPainter = painterResource(Res.drawable.ic_lossless),
-            // Shimmer is reserved for the thing that was asked for and
-            // confirmed. It is what makes the badge read as an achievement
-            // rather than a label, which only one of these two is.
-            animated = true,
-            modifier = modifier,
-        )
         nerdStats?.isDolbyAtmos == true -> LosslessLabel(
             text = "Dolby Atmos",
             animated = true,
             iconPainter = painterResource(Res.drawable.ic_dolby_atmos),
             modifier = modifier,
         )
-        // Lossy, but the good end of lossy — a module's 320kbps tier, which
-        // for a great many tracks is the best copy that exists anywhere the
-        // app can reach. See [NerdStats.Snapshot.isHiQuality].
-        nerdStats?.isHiQuality == true -> LosslessLabel(
-            text = stringResource(Res.string.high_quality),
-            animated = false,
-            iconPainter = rememberVectorPainter(Icons.Rounded.Headphones),
-            // A Material glyph's own size is 24dp; the badge's are drawn small.
-            iconSize = 13.dp,
+        nerdStats?.isHiRes == true -> LosslessLabel(
+            text = stringResource(Res.string.hi_res_lossless),
+            iconPainter = painterResource(Res.drawable.ic_lossless),
+            animated = true,
+            modifier = modifier,
+        )
+        nerdStats?.isLossless == true || nerdStats?.isHiQuality == true || !nerdStats?.mimeType.isNullOrBlank() -> LosslessLabel(
+            text = stringResource(Res.string.lossless),
+            iconPainter = painterResource(Res.drawable.ic_lossless),
+            animated = true,
             modifier = modifier,
         )
         // Below that, no badge: "Medium Quality" and "Data Saver" are gone.

@@ -6,6 +6,7 @@ import android.os.Build
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppMusicSource
 import com.music.bitchord.data.settings.AppMusicSourceStore
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.download.Downloads
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -22,6 +25,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -79,6 +83,7 @@ object TvRemoteClient {
     val isConnected: Boolean get() = _state.value.connected
 
     private var pollJob: Job? = null
+    private var settingsSyncJob: Job? = null
     @Volatile
     private var appContext: Context? = null
 
@@ -156,6 +161,7 @@ object TvRemoteClient {
                     )
                     appContext?.let { TvRemoteNotificationService.startOrUpdate(it) }
                     startPolling()
+                    startSettingsSync()
                 }
             }
         }
@@ -165,6 +171,8 @@ object TvRemoteClient {
         val snap = _state.value
         pollJob?.cancel()
         pollJob = null
+        settingsSyncJob?.cancel()
+        settingsSyncJob = null
         _state.value = TvRemoteState()
         PhoneMediaBridgeServer.stop()
         (context ?: appContext)?.let { TvRemoteNotificationService.stop(it) }
@@ -216,6 +224,75 @@ object TvRemoteClient {
 
     fun playOnTv(song: Song, onResult: ((Boolean) -> Unit)? = null) {
         sendTrackCommand("/api/play", song, onResult)
+    }
+
+    fun playQueueOnTv(
+        songs: List<Song>,
+        startIndex: Int,
+        shuffle: Boolean = false,
+        sourceTitle: String? = null,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        if (songs.isEmpty()) {
+            onResult?.invoke(false)
+            return
+        }
+        val snap = _state.value
+        if (!snap.connected || snap.baseUrl.isBlank()) {
+            onResult?.invoke(false)
+            return
+        }
+        val capped = songs.take(200)
+        val safeStart = startIndex.coerceIn(0, capped.lastIndex)
+        scope.launch {
+            val arr = JSONArray()
+            for (song in capped) {
+                val bridgeUrl = resolveBridgeStreamUrl(song)
+                val safeVideoId = song.videoId.ifBlank { "local:${song.title.hashCode()}" }
+                val obj = JSONObject().apply {
+                    put("videoId", safeVideoId)
+                    put("title", song.title.take(200))
+                    put("artist", song.artist.take(200))
+                    song.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { put("thumbnailUrl", it) }
+                    if (!bridgeUrl.isNullOrBlank()) put("streamUrl", bridgeUrl)
+                }
+                arr.put(obj)
+            }
+            val form = FormBody.Builder()
+                .add("tracksJson", arr.toString())
+                .add("startIndex", safeStart.toString())
+                .add("shuffle", if (shuffle) "1" else "0")
+                .apply {
+                    sourceTitle?.takeIf { it.isNotBlank() }?.let { add("sourceTitle", it.take(200)) }
+                    if (snap.token.isNotBlank()) add("token", snap.token)
+                }
+                .build()
+            var ok = postForm(snap.baseUrl, snap.token, "/api/play_queue", form)
+            if (!ok) {
+                // Backwards-compatible fallback if TV app is on an older build without /api/play_queue
+                val fallbackSong = capped[safeStart]
+                val bridgeUrl = resolveBridgeStreamUrl(fallbackSong)
+                val safeVideoId = fallbackSong.videoId.ifBlank { "local:${fallbackSong.title.hashCode()}" }
+                val fallbackForm = FormBody.Builder()
+                    .add("videoId", safeVideoId)
+                    .add("title", fallbackSong.title.take(200))
+                    .add("artist", fallbackSong.artist.take(200))
+                    .apply {
+                        fallbackSong.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { add("thumbnailUrl", it) }
+                        if (!bridgeUrl.isNullOrBlank()) add("streamUrl", bridgeUrl)
+                        if (snap.token.isNotBlank()) add("token", snap.token)
+                    }
+                    .build()
+                ok = postForm(snap.baseUrl, snap.token, "/api/play", fallbackForm)
+            }
+            if (ok) {
+                delay(250)
+                refreshOnce()
+            }
+            if (onResult != null) {
+                withContext(Dispatchers.Main) { onResult(ok) }
+            }
+        }
     }
 
     fun playNextOnTv(song: Song, onResult: ((Boolean) -> Unit)? = null) {
@@ -324,6 +401,80 @@ object TvRemoteClient {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private fun buildSettingsPairs(): List<Pair<String, String>> = listOf(
+        "smartFadeEnabled" to if (AppSettings.smartFadeEnabled.value) "1" else "0",
+        "crossfadeSeconds" to AppSettings.crossfadeSeconds.value.toString(),
+        "automixPerformanceMode" to AppSettings.automixPerformanceMode.value.name,
+        "autoplay" to if (AppSettings.autoplay.value) "1" else "0",
+        "autoplayMode" to AppSettings.autoplayMode.value.name,
+        "skipSilence" to if (AppSettings.skipSilence.value) "1" else "0",
+        "audioQuality" to AppSettings.audioQualityWifi.value.name,
+        "outputPcmMode" to AppSettings.outputPcmMode.value.name,
+        "dolbyAtmos" to if (AppSettings.dolbyAtmos.value) "1" else "0",
+        "equalizerEnabled" to if (AppSettings.equalizerEnabled.value) "1" else "0",
+        "spatialAudio" to if (AppSettings.spatialAudio.value) "1" else "0",
+        "loudnessNormalization" to if (AppSettings.loudnessNormalization.value) "1" else "0",
+        "replayGainMode" to AppSettings.replayGainMode.value.name,
+        "replayGainPreampDb" to AppSettings.replayGainPreampDb.value.toString(),
+        "syncedLyrics" to if (AppSettings.syncedLyrics.value) "1" else "0",
+        "lyricsStyle" to AppSettings.lyricsStyle.value.name,
+        "autoTranslateLyrics" to if (AppSettings.autoTranslateLyrics.value) "1" else "0",
+        "autoRomanizeLyrics" to if (AppSettings.autoRomanizeLyrics.value) "1" else "0",
+        "swapTranslatedLyrics" to if (AppSettings.swapTranslatedLyrics.value) "1" else "0",
+        "animatedCanvas" to if (AppSettings.animatedCanvas.value) "1" else "0",
+        "showNerdStats" to if (AppSettings.showNerdStats.value) "1" else "0",
+    )
+
+    private fun startSettingsSync() {
+        settingsSyncJob?.cancel()
+        settingsSyncJob = scope.launch {
+            var lastSentSignature: String? = null
+            suspend fun pushIfChanged() {
+                val snap = _state.value
+                if (!snap.connected || snap.baseUrl.isBlank()) return
+                val pairs = buildSettingsPairs()
+                val sig = pairs.joinToString("&") { "${it.first}=${it.second}" }
+                if (sig == lastSentSignature) return
+                val form = FormBody.Builder()
+                    .apply {
+                        for ((k, v) in pairs) add(k, v)
+                        if (snap.token.isNotBlank()) add("token", snap.token)
+                    }
+                    .build()
+                if (postForm(snap.baseUrl, snap.token, "/api/sync-settings", form)) {
+                    lastSentSignature = sig
+                }
+            }
+            pushIfChanged()
+            merge(
+                AppSettings.smartFadeEnabled,
+                AppSettings.crossfadeSeconds,
+                AppSettings.automixPerformanceMode,
+                AppSettings.autoplay,
+                AppSettings.autoplayMode,
+                AppSettings.skipSilence,
+                AppSettings.audioQualityWifi,
+                AppSettings.outputPcmMode,
+                AppSettings.dolbyAtmos,
+                AppSettings.equalizerEnabled,
+                AppSettings.spatialAudio,
+                AppSettings.loudnessNormalization,
+                AppSettings.replayGainMode,
+                AppSettings.replayGainPreampDb,
+                AppSettings.syncedLyrics,
+                AppSettings.lyricsStyle,
+                AppSettings.autoTranslateLyrics,
+                AppSettings.autoRomanizeLyrics,
+                AppSettings.swapTranslatedLyrics,
+                AppSettings.animatedCanvas,
+                AppSettings.showNerdStats,
+            ).collectLatest {
+                delay(120L)
+                pushIfChanged()
             }
         }
     }

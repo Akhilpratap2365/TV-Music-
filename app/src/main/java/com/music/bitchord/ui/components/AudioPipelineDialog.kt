@@ -556,7 +556,6 @@ fun AudioPipelineDialog(
                 .onGloballyPositioned { columnCoordinates = it },
         ) {
             // 1. Track Info Stage
-            val sourceName = nerdStats?.sourceName ?: "—"
             // DSD is the one source whose own rate is not the rate the
             // rest of the pipeline runs at: DsdExtractor hands the
             // renderer 176.4 kHz PCM, so every stage after this one has
@@ -653,7 +652,6 @@ fun AudioPipelineDialog(
                 stageActivationProvider = stageActivation,
                 onStageIconPositioned = onStageIconPositioned,
             ) {
-                PipelineRow(stringResource(R.string.pipeline_source), sourceName)
                 PipelineRow(stringResource(R.string.pipeline_format), format)
                 PipelineRow(stringResource(R.string.pipeline_bit_depth), bitDepth)
                 PipelineRow(stringResource(R.string.pipeline_sample_rate), sampleRate)

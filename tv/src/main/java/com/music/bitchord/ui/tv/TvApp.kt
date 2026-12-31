@@ -86,6 +86,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import com.music.bitchord.playback.PlayerDeepLink
 import com.music.bitchord.playback.PlayerState
+import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
+import com.music.bitchord.playback.fromAutoplay
 import com.music.bitchord.playback.playSongs
 import com.music.bitchord.playback.toMediaItem
 import com.music.bitchord.playback.toSong
@@ -356,6 +358,93 @@ fun TvApp(
                 }
             }
         }
+        TvAuthServer.onPlayQueueAction = { songs, startIndex, shuffle, sourceTitle ->
+            if (songs.isEmpty()) {
+                TvCommandResult(TvCommandStatus.INVALID, "Empty playlist")
+            } else {
+                val safeStart = startIndex.coerceIn(songs.indices)
+                val isAppleQueue = songs.any { AppleMusicTvRepository.isAppleSong(it) }
+                val isSpotifyQueue = !isAppleQueue && songs.any { SpotifyTvRepository.isSpotifySong(it) }
+                val isExternalQueue = isAppleQueue || isSpotifyQueue
+                val (readySongs, readyStart) = when {
+                    isAppleQueue -> withContext(Dispatchers.IO) {
+                        AppleMusicTvRepository.resolvePlayableQueue(songs, safeStart)
+                    }
+                    isSpotifyQueue -> withContext(Dispatchers.IO) {
+                        SpotifyTvRepository.resolvePlayableQueue(songs, safeStart)
+                    }
+                    else -> songs to safeStart
+                }
+                if (readySongs.isEmpty()) {
+                    TvCommandResult(TvCommandStatus.FAILED, "Could not resolve playlist tracks")
+                } else {
+                    withContext(Dispatchers.Main) {
+                        val controller = latestController
+                            ?: return@withContext TvCommandResult(TvCommandStatus.UNAVAILABLE, "MediaController not connected")
+                        // Phone already sent the exact order (including shuffled order when shuffle=true),
+                        // so install the queue in exact order and keep QueueShuffle aligned.
+                        com.music.bitchord.playback.QueueShuffle.disableForNextQueue()
+                        val tagged = readySongs.map { song ->
+                            song.copy(
+                                playbackSource = sourceTitle ?: song.playbackSource,
+                                playbackSourceType = com.music.bitchord.data.model.PlaybackSourceType.BROWSE,
+                            ).asQueueEntry(com.music.bitchord.data.model.QueueTier.CONTEXT)
+                        }
+                        val hasRemainingExternal = isExternalQueue && songs.size > safeStart + 4
+                        if (hasRemainingExternal) {
+                            com.music.bitchord.playback.PlaylistAutoplayGate.beginExternalQueueResolution()
+                        }
+                        try {
+                            controller.playSongs(tagged, readyStart.coerceIn(tagged.indices))
+                            if (shuffle) {
+                                com.music.bitchord.playback.QueueShuffle.setEnabled(true)
+                            }
+                        } catch (t: Throwable) {
+                            if (hasRemainingExternal) {
+                                com.music.bitchord.playback.PlaylistAutoplayGate.endExternalQueueResolution()
+                            }
+                            throw t
+                        }
+                        if (hasRemainingExternal) {
+                            val firstPlayedId = tagged.getOrNull(readyStart.coerceIn(tagged.indices))?.videoId
+                            remoteScope.launch {
+                                try {
+                                    val appendBatch: suspend (List<com.music.bitchord.data.model.Song>) -> Unit = { batch ->
+                                        withContext(Dispatchers.Main) {
+                                            val active = latestController ?: return@withContext
+                                            val currentIds = (0 until active.mediaItemCount).map { active.getMediaItemAt(it).mediaId }.toSet()
+                                            if (firstPlayedId != null && firstPlayedId !in currentIds) return@withContext
+                                            val curIdx = active.currentMediaItemIndex.coerceAtLeast(0)
+                                            for (rm in active.mediaItemCount - 1 downTo curIdx + 1) {
+                                                if (active.getMediaItemAt(rm).fromAutoplay) {
+                                                    active.removeMediaItem(rm)
+                                                }
+                                            }
+                                            val items = batch.map { song ->
+                                                song.copy(
+                                                    playbackSource = sourceTitle ?: song.playbackSource,
+                                                    playbackSourceType = com.music.bitchord.data.model.PlaybackSourceType.BROWSE,
+                                                ).asQueueEntry(com.music.bitchord.data.model.QueueTier.CONTEXT).toMediaItem()
+                                            }
+                                            active.addMediaItems(active.mediaItemCount, items)
+                                        }
+                                    }
+                                    if (isAppleQueue) {
+                                        AppleMusicTvRepository.resolveRemainingPlayableSongs(songs, safeStart, onBatchResolved = appendBatch)
+                                    } else {
+                                        SpotifyTvRepository.resolveRemainingPlayableSongs(songs, safeStart, onBatchResolved = appendBatch)
+                                    }
+                                } finally {
+                                    com.music.bitchord.playback.PlaylistAutoplayGate.endExternalQueueResolution()
+                                }
+                            }
+                        }
+                        isNowPlayingOpen = true
+                        TvCommandResult(TvCommandStatus.EXECUTED)
+                    }
+                }
+            }
+        }
         TvAuthServer.onPlayNextSongAction = { song ->
             val playable = when {
                 AppleMusicTvRepository.isAppleSong(song) ->
@@ -550,6 +639,7 @@ fun TvApp(
             TvAuthServer.onPreviousAction = null
             TvAuthServer.onSeekAction = null
             TvAuthServer.onPlaySongAction = null
+            TvAuthServer.onPlayQueueAction = null
             TvAuthServer.onPlayNextSongAction = null
             TvAuthServer.onAddToQueueSongAction = null
             TvAuthServer.onExtraAction = null

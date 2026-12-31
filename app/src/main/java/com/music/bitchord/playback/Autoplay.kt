@@ -19,6 +19,25 @@ import kotlin.coroutines.coroutineContext
 const val MAX_QUEUED_AUTOPLAY = 10
 
 /**
+ * Tracks in-flight external playlist resolution (Spotify / Apple Music) so AutoPlay
+ * never injects suggestions while the remaining playlist tracks are still being queued.
+ */
+object PlaylistAutoplayGate {
+    private val pendingResolutions = java.util.concurrent.atomic.AtomicInteger(0)
+
+    val isResolvingExternalQueue: Boolean
+        get() = pendingResolutions.get() > 0
+
+    fun beginExternalQueueResolution() {
+        pendingResolutions.incrementAndGet()
+    }
+
+    fun endExternalQueueResolution() {
+        pendingResolutions.updateAndGet { current -> (current - 1).coerceAtLeast(0) }
+    }
+}
+
+/**
  * Whether AutoPlay is on for the music this device is playing.
  *
  * In a party it is the party's setting and not this phone's: AutoPlay is shared

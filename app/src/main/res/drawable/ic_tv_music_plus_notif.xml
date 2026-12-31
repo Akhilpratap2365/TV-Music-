@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- TV screen outline -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.75"
+        android:strokeLineJoin="round"
+        android:pathData="M4,4 H20 C21.1,4 22,4.9 22,6 V15 C22,16.1 21.1,17 20,17 H4 C2.9,17 2,16.1 2,15 V6 C2,4.9 2.9,4 4,4 Z" />
+    <!-- TV stand -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.75"
+        android:strokeLineCap="round"
+        android:pathData="M12,17 V20 M8,20 H16" />
+    <!-- Music note inside TV screen -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M9.8,13.2 A1.7,1.45 0 1,1 6.4,13.2 A1.7,1.45 0 1,1 9.8,13.2 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8.7,13.0 V7.1 L12.8,8.0 V9.5 L10.0,8.9 V13.0 Z" />
+    <!-- Small + inside TV screen -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.65"
+        android:strokeLineCap="round"
+        android:pathData="M16.0,8.4 V12.6 M13.9,10.5 H18.1" />
+</vector>

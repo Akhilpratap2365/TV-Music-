@@ -49,7 +49,10 @@ class TvQualityLineTest {
             bitDepth = 24,
             sourceName = "Local",
         )
-        assertEquals("AIFF · 24-bit/96 kHz · 2304 kbps · Local", streamDetail(aiff))
+        assertEquals("AIFF · 24-bit/96 kHz · 2304 kbps", streamDetail(aiff))
+        assertEquals("AIFF · 24-bit/96 kHz · 2304 kbps", streamDetail(aiff, "YouTube Music"))
+        assertEquals("AIFF · 24-bit/96 kHz · 2304 kbps", streamDetail(aiff, "Spotify"))
+        assertEquals("AIFF · 24-bit/96 kHz · 2304 kbps", streamDetail(aiff, "Apple Music"))
 
         val mka = NerdStats.Snapshot(
             mimeType = "audio/x-matroska",

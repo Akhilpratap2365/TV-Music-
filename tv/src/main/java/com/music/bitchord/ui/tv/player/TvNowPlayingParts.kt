@@ -220,7 +220,7 @@ private fun TvLyricsPane(
     isPlaying: Boolean,
     interactiveLyrics: Boolean,
     accent: Color,
-    underControls: Float,
+    underControls: () -> Float,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -229,11 +229,11 @@ private fun TvLyricsPane(
         // through a DstIn alpha fade: smoothly scale into the clear upper area when controls rise.
         BoxWithConstraints(modifier = modifier.graphicsLayer {}.clipToBounds()) {
             val clearFraction = ((maxHeight - 144.dp) / maxHeight.coerceAtLeast(1.dp)).coerceIn(0.55f, 0.82f)
-            val interactiveScale = lerp(1f, clearFraction, underControls.coerceIn(0f, 1f))
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
+                        val interactiveScale = lerp(1f, clearFraction, underControls().coerceIn(0f, 1f))
                         scaleX = interactiveScale
                         scaleY = interactiveScale
                         transformOrigin = TransformOrigin(0f, 0f)
@@ -272,15 +272,16 @@ private fun TvLyricsPane(
     Box(
         modifier = modifier
             .graphicsLayer {
-                compositingStrategy = if (underControls > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                compositingStrategy = if (underControls() > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
             }
             .drawWithCache {
                 var cachedAlpha = -1f
                 var cachedFade: Brush? = null
                 onDrawWithContent {
                     drawContent()
-                    if (underControls > 0f) {
-                        val edgeAlpha = (1f - underControls).coerceIn(0f, 1f)
+                    val uc = underControls()
+                    if (uc > 0f) {
+                        val edgeAlpha = (1f - uc).coerceIn(0f, 1f)
                         val fadeBrush = if (cachedFade != null && cachedAlpha == edgeAlpha) {
                             cachedFade!!
                         } else {
@@ -401,7 +402,7 @@ internal fun TvNowPlayingStage(
     modifier: Modifier = Modifier,
 ) {
     // While the transport is up the lyrics fade out above it rather than run under it.
-    val underControls by animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320, easing = FastOutSlowInEasing), label = "lyricsFade")
+    val underControlsState = animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320, easing = FastOutSlowInEasing), label = "lyricsFade")
     val canvasEnabled by AppSettings.animatedCanvas.collectAsState()
     val canvasOverCellular by AppSettings.canvasOverCellular.collectAsState()
     val meteredConnection by AppSettings.meteredConnection.collectAsState()
@@ -519,7 +520,7 @@ internal fun TvNowPlayingStage(
                 isPlaying = isPlaying,
                 interactiveLyrics = interactiveLyrics,
                 accent = accent,
-                underControls = underControls,
+                underControls = { underControlsState.value },
                 onSeek = onSeek,
                 modifier = Modifier
                     .padding(
@@ -561,7 +562,7 @@ internal fun TvVinylNowPlayingStage(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val underControls by animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320, easing = FluidEasing), label = "vinylLyricsFade")
+    val underControlsState = animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320, easing = FluidEasing), label = "vinylLyricsFade")
     Row(
         modifier = modifier
             .fillMaxSize()
@@ -612,7 +613,7 @@ internal fun TvVinylNowPlayingStage(
                     isPlaying = isPlaying,
                     interactiveLyrics = interactiveLyrics,
                     accent = accent,
-                    underControls = underControls,
+                    underControls = { underControlsState.value },
                     onSeek = onSeek,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -761,7 +762,8 @@ private fun TvDeckNowPlayingStage(
     modifier: Modifier,
     deck: @Composable (Modifier) -> Unit,
 ) {
-    val underControls by animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320, easing = FluidEasing), label = "deckLyricsFade")
+    val underControlsState = animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320, easing = FluidEasing), label = "deckLyricsFade")
+    val showDeckScrim by remember { derivedStateOf { underControlsState.value > 0.01f } }
     Box(modifier = modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -811,7 +813,7 @@ private fun TvDeckNowPlayingStage(
                         isPlaying = isPlaying,
                         interactiveLyrics = interactiveLyrics,
                         accent = accent,
-                        underControls = underControls,
+                        underControls = { underControlsState.value },
                         onSeek = onSeek,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -827,11 +829,11 @@ private fun TvDeckNowPlayingStage(
         // Subtle bottom contrast scrim only while TvTransport is visible so title, artist,
         // codec info, and seekbar stay legible over a bright deck without dimming
         // the deck when controls auto-hide.
-        if (underControls > 0.01f) {
+        if (showDeckScrim) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = underControls }
+                    .graphicsLayer { alpha = underControlsState.value }
                     .drawWithCache {
                         val scrim = Brush.verticalGradient(
                             0.50f to Color.Transparent,
@@ -872,7 +874,7 @@ internal fun TvPosterNowPlayingStage(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val underControls by animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320, easing = FluidEasing), label = "posterLyricsFade")
+    val underControlsState = animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320, easing = FluidEasing), label = "posterLyricsFade")
     val canvasEnabled by AppSettings.animatedCanvas.collectAsState()
     val canvasOverCellular by AppSettings.canvasOverCellular.collectAsState()
     val meteredConnection by AppSettings.meteredConnection.collectAsState()
@@ -936,7 +938,7 @@ internal fun TvPosterNowPlayingStage(
                     isPlaying = isPlaying,
                     interactiveLyrics = interactiveLyrics,
                     accent = accent,
-                    underControls = underControls,
+                    underControls = { underControlsState.value },
                     onSeek = onSeek,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -1306,15 +1308,13 @@ internal fun matchingTvNerdStats(
 private fun TvQualityLine(songVideoId: String, showStats: Boolean, modifier: Modifier = Modifier) {
     val snapshot by NerdStats.current.collectAsState()
     val stats = matchingTvNerdStats(snapshot, songVideoId) ?: return
-    val activeMusicSource by TvSettings.tvMusicSource.collectAsState()
     val label = when {
         stats.isDolbyAtmos -> "Dolby Atmos"
         stats.isHiRes -> "Hi-Res Lossless"
-        stats.isLossless -> "Lossless"
-        stats.isHiQuality -> "High Quality"
+        stats.isLossless || stats.isHiQuality || !stats.mimeType.isNullOrBlank() -> "Lossless"
         else -> null
     }
-    val detail = if (showStats) streamDetail(stats, activeMusicSource.label) else null
+    val detail = if (showStats) streamDetail(stats) else null
     if (label == null && detail.isNullOrBlank()) return
     Row(
         modifier = modifier,
@@ -1353,7 +1353,7 @@ private fun TvQualityLine(songVideoId: String, showStats: Boolean, modifier: Mod
 
 internal fun streamDetail(
     s: NerdStats.Snapshot,
-    activeSourceLabel: String? = null,
+    @Suppress("UNUSED_PARAMETER") activeSourceLabel: String? = null,
 ): String {
     val codec = when (val mime = s.mimeType?.lowercase()) {
         null -> null
@@ -1379,13 +1379,7 @@ internal fun streamDetail(
         else -> null
     }
     val bitrate = s.bitrateKbps?.takeIf { it > 0 }?.let { "$it kbps" }
-    val displaySource = when {
-        s.sourceName.isNullOrBlank() -> activeSourceLabel
-        s.sourceName.equals("YouTube", ignoreCase = true) ||
-            s.sourceName.equals("YouTube Music", ignoreCase = true) -> activeSourceLabel ?: s.sourceName
-        else -> s.sourceName
-    }
-    return listOfNotNull(codec, format, bitrate, displaySource).joinToString(" · ")
+    return listOfNotNull(codec, format, bitrate).joinToString(" · ")
 }
 
 private fun khz(hz: Int): String {

@@ -287,22 +287,53 @@ internal class AppPlaybackActions(
         val tappedForTv = songs.getOrNull(index)
         if (com.music.bitchord.remote.TvRemoteClient.isConnected && tappedForTv != null) {
             scope.launch {
-                val resolvedForTv = when {
-                    com.music.bitchord.data.spotify.SpotifyAppRepository.isSpotifySong(tappedForTv) -> {
-                        com.music.bitchord.data.spotify.SpotifyAppRepository.recordPlayed(tappedForTv)
-                        com.music.bitchord.data.spotify.SpotifyAppRepository.resolveSingleSong(tappedForTv) ?: tappedForTv
+                if (songs.size > 1) {
+                    val shuffleTv = QueueShuffle.enabled.value
+                    val orderedForTv = if (shuffleTv) {
+                        buildList(songs.size) {
+                            add(songs[index])
+                            addAll(songs.filterIndexed { i, _ -> i != index }.shuffled())
+                        }
+                    } else {
+                        songs
                     }
-                    com.music.bitchord.data.apple.AppleMusicAppRepository.isAppleSong(tappedForTv) -> {
-                        com.music.bitchord.data.apple.AppleMusicAppRepository.recordPlayed(tappedForTv)
-                        com.music.bitchord.data.apple.AppleMusicAppRepository.resolveSingleSong(tappedForTv) ?: tappedForTv
+                    val startForTv = if (shuffleTv) 0 else index
+                    val firstSong = orderedForTv[startForTv]
+                    when {
+                        com.music.bitchord.data.spotify.SpotifyAppRepository.isSpotifySong(firstSong) ->
+                            com.music.bitchord.data.spotify.SpotifyAppRepository.recordPlayed(firstSong)
+                        com.music.bitchord.data.apple.AppleMusicAppRepository.isAppleSong(firstSong) ->
+                            com.music.bitchord.data.apple.AppleMusicAppRepository.recordPlayed(firstSong)
                     }
-                    else -> tappedForTv
-                }
-                com.music.bitchord.remote.TvRemoteClient.playOnTv(resolvedForTv) { ok ->
-                    shell.showQueueNotice(
-                        if (ok) "Playing on TV: ${resolvedForTv.title}"
-                        else "Could not send track to TV",
-                    )
+                    com.music.bitchord.remote.TvRemoteClient.playQueueOnTv(
+                        songs = orderedForTv,
+                        startIndex = startForTv,
+                        shuffle = shuffleTv,
+                        sourceTitle = source.title,
+                    ) { ok ->
+                        shell.showQueueNotice(
+                            if (ok) "Playing on TV: ${firstSong.title} (${orderedForTv.size} tracks)"
+                            else "Could not send playlist to TV",
+                        )
+                    }
+                } else {
+                    val resolvedForTv = when {
+                        com.music.bitchord.data.spotify.SpotifyAppRepository.isSpotifySong(tappedForTv) -> {
+                            com.music.bitchord.data.spotify.SpotifyAppRepository.recordPlayed(tappedForTv)
+                            com.music.bitchord.data.spotify.SpotifyAppRepository.resolveSingleSong(tappedForTv) ?: tappedForTv
+                        }
+                        com.music.bitchord.data.apple.AppleMusicAppRepository.isAppleSong(tappedForTv) -> {
+                            com.music.bitchord.data.apple.AppleMusicAppRepository.recordPlayed(tappedForTv)
+                            com.music.bitchord.data.apple.AppleMusicAppRepository.resolveSingleSong(tappedForTv) ?: tappedForTv
+                        }
+                        else -> tappedForTv
+                    }
+                    com.music.bitchord.remote.TvRemoteClient.playOnTv(resolvedForTv) { ok ->
+                        shell.showQueueNotice(
+                            if (ok) "Playing on TV: ${resolvedForTv.title}"
+                            else "Could not send track to TV",
+                        )
+                    }
                 }
             }
             return
@@ -314,16 +345,33 @@ internal class AppPlaybackActions(
             val c = controller ?: return@launch
             val requestGen = shell.playRequestGeneration
             val tappedSong = songs.getOrNull(index)
-            val isSpotifyQueue = tappedSong != null && com.music.bitchord.data.spotify.SpotifyAppRepository.isSpotifySong(tappedSong)
-            val isAppleQueue = tappedSong != null && com.music.bitchord.data.apple.AppleMusicAppRepository.isAppleSong(tappedSong)
+            val isSpotifyQueue = tappedSong != null && (
+                com.music.bitchord.data.spotify.SpotifyAppRepository.isSpotifySong(tappedSong) ||
+                    songs.any { com.music.bitchord.data.spotify.SpotifyAppRepository.isSpotifySong(it) }
+                )
+            val isAppleQueue = !isSpotifyQueue && tappedSong != null && (
+                com.music.bitchord.data.apple.AppleMusicAppRepository.isAppleSong(tappedSong) ||
+                    songs.any { com.music.bitchord.data.apple.AppleMusicAppRepository.isAppleSong(it) }
+                )
+            val isExternalPlaylist = isSpotifyQueue || isAppleQueue
+            val shuffleExternal = isExternalPlaylist && QueueShuffle.enabled.value && songs.size > 1
+            val externalOrderedSongs = if (shuffleExternal) {
+                buildList(songs.size) {
+                    add(songs[index])
+                    addAll(songs.filterIndexed { i, _ -> i != index }.shuffled())
+                }
+            } else {
+                songs
+            }
+            val externalStartIndex = if (shuffleExternal) 0 else index
             val (resolvedSongs, resolvedIndex) = when {
                 isSpotifyQueue -> {
                     com.music.bitchord.data.spotify.SpotifyAppRepository.recordPlayed(tappedSong)
-                    com.music.bitchord.data.spotify.SpotifyAppRepository.resolvePlayableQueue(songs, index)
+                    com.music.bitchord.data.spotify.SpotifyAppRepository.resolvePlayableQueue(externalOrderedSongs, externalStartIndex)
                 }
                 isAppleQueue -> {
                     com.music.bitchord.data.apple.AppleMusicAppRepository.recordPlayed(tappedSong)
-                    com.music.bitchord.data.apple.AppleMusicAppRepository.resolvePlayableQueue(songs, index)
+                    com.music.bitchord.data.apple.AppleMusicAppRepository.resolvePlayableQueue(externalOrderedSongs, externalStartIndex)
                 }
                 else -> songs to index
             }
@@ -352,7 +400,6 @@ internal class AppPlaybackActions(
                 )
                 c.playSongs(timeline, 0)
             } else {
-                val isExternalPlaylist = isSpotifyQueue || isAppleQueue
                 val bounded = !isExternalPlaylist && (boundedContext || resolvedSongs.size > BoundedQueuePlanner.MAX_PHYSICAL_CONTEXT)
                 if (bounded && !CastController.state.value.casting) {
                     c.playBoundedContext(resolvedSongs, resolvedIndex, source, continuationToken)
@@ -364,34 +411,53 @@ internal class AppPlaybackActions(
                         selectedIndex = resolvedIndex,
                         contextSource = source,
                     )
-                    c.playSongs(result.timeline, result.startIndex)
-                    if (isExternalPlaylist && songs.size > index + 4) {
+                    val hasRemainingExternal = isExternalPlaylist && externalOrderedSongs.size > externalStartIndex + 4
+                    if (hasRemainingExternal) {
+                        com.music.bitchord.playback.PlaylistAutoplayGate.beginExternalQueueResolution()
+                    }
+                    try {
+                        c.playSongs(result.timeline, result.startIndex)
+                    } catch (t: Throwable) {
+                        if (hasRemainingExternal) {
+                            com.music.bitchord.playback.PlaylistAutoplayGate.endExternalQueueResolution()
+                        }
+                        throw t
+                    }
+                    if (hasRemainingExternal) {
                         scope.launch {
-                            val appendBatch: suspend (List<Song>) -> Unit = { batch ->
-                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                    if (shell.playRequestGeneration != requestGen) return@withContext
-                                    val activeController = controller ?: return@withContext
-                                    val insertAt = (0 until activeController.mediaItemCount)
-                                        .firstOrNull { activeController.getMediaItemAt(it).fromAutoplay }
-                                        ?: activeController.mediaItemCount
-                                    val items = batch.map { song ->
-                                        song.copy(playbackSource = source.title, playbackSourceType = source.type, playbackSourceId = source.id).asQueueEntry(QueueTier.CONTEXT).toMediaItem()
+                            try {
+                                val appendBatch: suspend (List<Song>) -> Unit = { batch ->
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                        if (shell.playRequestGeneration != requestGen) return@withContext
+                                        val activeController = controller ?: return@withContext
+                                        val curIdx = activeController.currentMediaItemIndex.coerceAtLeast(0)
+                                        for (rm in activeController.mediaItemCount - 1 downTo curIdx + 1) {
+                                            if (activeController.getMediaItemAt(rm).fromAutoplay) {
+                                                activeController.removeMediaItem(rm)
+                                            }
+                                        }
+                                        val insertAt = activeController.mediaItemCount
+                                        val items = batch.map { song ->
+                                            song.copy(playbackSource = source.title, playbackSourceType = source.type, playbackSourceId = source.id).asQueueEntry(QueueTier.CONTEXT).toMediaItem()
+                                        }
+                                        activeController.addMediaItems(insertAt, items)
                                     }
-                                    activeController.addMediaItems(insertAt, items)
                                 }
-                            }
-                            if (isSpotifyQueue) {
-                                com.music.bitchord.data.spotify.SpotifyAppRepository.resolveRemainingPlayableSongs(
-                                    songs = songs,
-                                    startIndex = index,
-                                    onBatchResolved = appendBatch,
-                                )
-                            } else {
-                                com.music.bitchord.data.apple.AppleMusicAppRepository.resolveRemainingPlayableSongs(
-                                    songs = songs,
-                                    startIndex = index,
-                                    onBatchResolved = appendBatch,
-                                )
+                                if (isSpotifyQueue) {
+                                    com.music.bitchord.data.spotify.SpotifyAppRepository.resolveRemainingPlayableSongs(
+                                        songs = externalOrderedSongs,
+                                        startIndex = externalStartIndex,
+                                        onBatchResolved = appendBatch,
+                                    )
+                                } else {
+                                    com.music.bitchord.data.apple.AppleMusicAppRepository.resolveRemainingPlayableSongs(
+                                        songs = externalOrderedSongs,
+                                        startIndex = externalStartIndex,
+                                        onBatchResolved = appendBatch,
+                                    )
+                                }
+                            } finally {
+                                com.music.bitchord.playback.PlaylistAutoplayGate.endExternalQueueResolution()
                             }
                         }
                     }
