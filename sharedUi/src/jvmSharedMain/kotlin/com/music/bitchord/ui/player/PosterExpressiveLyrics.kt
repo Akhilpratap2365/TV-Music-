@@ -163,7 +163,7 @@ private fun measurePosterWordLayout(
 
 private fun posterLayoutWidth(layout: TextLayoutResult): Float =
     if (layout.lineCount > 0) {
-        max(layout.getLineWidth(0), 1f)
+        max(layout.getLineRight(0) - layout.getLineLeft(0), 1f)
     } else {
         layout.size.width.toFloat().coerceAtLeast(1f)
     }
