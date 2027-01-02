@@ -43,7 +43,9 @@ import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.Response
+import android.util.Base64
 import java.io.IOException
+import java.net.URLDecoder
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -60,7 +62,6 @@ object AppleMusicTvRepository {
 
     private const val TAG = "AppleMusicTvRepo"
     private const val AMP_API = "https://amp-api.music.apple.com/v1"
-    private const val WEB_PLAYER = "https://music.apple.com/us/browse"
     private const val MAX_LOCAL_RECENTS = 30
     private const val USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -71,8 +72,16 @@ object AppleMusicTvRepository {
     private var cachedDevToken: String? = null
 
     @Volatile
-    private var devTokenFetchedAtMs: Long = 0L
-    private const val DEV_TOKEN_TTL_MS = 6 * 60 * 60 * 1000L
+    private var devTokenExpiresAtMs: Long = 0L
+
+    @Volatile
+    private var detectedStorefrontToken: String? = null
+
+    @Volatile
+    private var detectedStorefrontCode: String? = null
+
+    private val rejectedDevTokens = HashSet<String>()
+    private const val DEV_TOKEN_FALLBACK_TTL_MS = 6 * 60 * 60 * 1000L
 
     // Bounded LRU cache (max 400 entries) so 2 GB RAM TVs stay lean.
     private val resolvedVideoIdCache = object : LinkedHashMap<String, String>(128, 0.75f, true) {
@@ -139,12 +148,61 @@ object AppleMusicTvRepository {
     }
 
     val isSignedIn: Boolean
-        get() = TvSettings.appleMusicUserToken.value.isNotBlank()
+        get() = normalizedUserToken() != null
+
+    /**
+     * Sanitizes a pasted or cookie-captured Apple Music Media-User-Token:
+     * strips optional `media-user-token=` prefix, trailing cookie attributes,
+     * surrounding quotes/whitespace, and URL-decodes `%2B`/`%2F`/`%3D` if encoded.
+     */
+    private fun normalizedUserToken(): String? {
+        var raw = TvSettings.appleMusicUserToken.value.trim()
+        if (raw.isBlank()) return null
+        if (raw.startsWith("media-user-token=", ignoreCase = true)) {
+            raw = raw.substringAfter("=").trim()
+        }
+        if (';' in raw) {
+            raw = raw.substringBefore(';').trim()
+        }
+        raw = raw.trim('"', '\'', ' ', '\n', '\r', '\t')
+        if (raw.contains("%2B", ignoreCase = true) ||
+            raw.contains("%2F", ignoreCase = true) ||
+            raw.contains("%3D", ignoreCase = true)
+        ) {
+            raw = runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
+        }
+        return raw.takeIf { it.isNotBlank() }
+    }
 
     fun storefront(): String {
+        val detected = detectedStorefrontCode?.takeIf { it.length == 2 }
+        if (detected != null) return detected
         val saved = TvSettings.appleMusicStorefront.value.trim().lowercase(Locale.ROOT)
         if (saved.length == 2) return saved
         return Locale.getDefault().country.takeIf { it.length == 2 }?.lowercase(Locale.ROOT) ?: "in"
+    }
+
+    private suspend fun resolveUserStorefront(bearer: String, userToken: String): String {
+        if (detectedStorefrontToken == userToken && !detectedStorefrontCode.isNullOrBlank()) {
+            return detectedStorefrontCode!!
+        }
+        val body = ampGet("$AMP_API/me/storefront", bearer, userToken, allowRetryOn401 = false)
+        val sf = body?.let {
+            runCatching {
+                json.parseToJsonElement(it).jsonObject["data"]?.jsonArray
+                    ?.firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull
+                    ?.trim()?.lowercase(Locale.ROOT)
+            }.getOrNull()
+        }?.takeIf { it.length == 2 }
+        if (sf != null) {
+            detectedStorefrontToken = userToken
+            detectedStorefrontCode = sf
+            if (TvSettings.appleMusicStorefront.value.lowercase(Locale.ROOT) != sf) {
+                TvSettings.setAppleMusicAuth(userToken, sf)
+            }
+            return sf
+        }
+        return storefront()
     }
 
     fun isAppleBrowseId(browseId: String): Boolean = browseId.startsWith("am:")
@@ -158,9 +216,9 @@ object AppleMusicTvRepository {
      */
     suspend fun loadHome(): Result<List<HomeShelf>> = withContext(Dispatchers.IO) {
         runCatching {
-            val bearer = withTimeoutOrNull(4_000L) { developerToken() } ?: error("Unable to connect to Apple Music.")
-            val sf = storefront()
-            val userToken = TvSettings.appleMusicUserToken.value.trim().takeIf { it.isNotBlank() }
+            val bearer = withTimeoutOrNull(15_000L) { developerToken() } ?: error("Unable to connect to Apple Music.")
+            val userToken = normalizedUserToken()
+            val sf = if (userToken != null) resolveUserStorefront(bearer, userToken) else storefront()
             val localRecent = ensureLocalRecentsLoaded()
 
             coroutineScope {
@@ -252,9 +310,9 @@ object AppleMusicTvRepository {
         runCatching {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return@runCatching emptyList()
-            val bearer = developerToken()
-            val sf = storefront()
-            val userToken = TvSettings.appleMusicUserToken.value.trim().takeIf { it.isNotBlank() }
+            val bearer = withTimeoutOrNull(12_000L) { developerToken() }
+            val userToken = normalizedUserToken()
+            val sf = if (!bearer.isNullOrBlank() && userToken != null) resolveUserStorefront(bearer, userToken) else storefront()
             val types = when (filter) {
                 SearchFilter.SONGS -> "songs"
                 SearchFilter.ALBUMS -> "albums"
@@ -270,7 +328,7 @@ object AppleMusicTvRepository {
                     .addQueryParameter("limit", "20")
                     .build()
                     .toString()
-                val body = withTimeoutOrNull(4_500L) { ampGet(url, bearer, userToken) }
+                val body = withTimeoutOrNull(8_000L) { ampGet(url, bearer, userToken) }
                 if (!body.isNullOrBlank()) {
                     val results = json.parseToJsonElement(body).jsonObject["results"]?.jsonObject
                     if (results != null) {
@@ -314,11 +372,10 @@ object AppleMusicTvRepository {
     /** Loads the signed-in user's Apple Music Library: Favorites, Library Songs, Playlists, Albums, Artists. */
     suspend fun loadLibrary(): Result<LibraryPage> = withContext(Dispatchers.IO) {
         runCatching {
-            val userToken = TvSettings.appleMusicUserToken.value.trim()
-            if (userToken.isBlank()) {
-                return@runCatching LibraryPage(emptyList(), emptyList(), emptyList())
-            }
-            val bearer = developerToken() ?: error("Unable to connect to Apple Music.")
+            val userToken = normalizedUserToken()
+                ?: return@runCatching LibraryPage(emptyList(), emptyList(), emptyList())
+            val bearer = withTimeoutOrNull(15_000L) { developerToken() } ?: error("Unable to connect to Apple Music.")
+            resolveUserStorefront(bearer, userToken)
 
             coroutineScope {
                 val playlistsDef = async { runCatching { fetchUserPlaylistsShelf(bearer, userToken) }.getOrNull() }
@@ -346,9 +403,8 @@ object AppleMusicTvRepository {
     suspend fun loadRecentlyPlayed(): Result<List<Song>> = withContext(Dispatchers.IO) {
         runCatching {
             val local = ensureLocalRecentsLoaded()
-            val userToken = TvSettings.appleMusicUserToken.value.trim()
-            if (userToken.isBlank()) return@runCatching local
-            val bearer = developerToken() ?: return@runCatching local
+            val userToken = normalizedUserToken() ?: return@runCatching local
+            val bearer = withTimeoutOrNull(12_000L) { developerToken() } ?: return@runCatching local
             val remote = runCatching { fetchRecentlyPlayedSongs(bearer, userToken, 30) }.getOrDefault(emptyList())
             mergeRecentlyPlayed(local, remote)
         }.onFailure { if (it is CancellationException) throw it }
@@ -363,9 +419,9 @@ object AppleMusicTvRepository {
         type: BrowseType,
     ): Result<DetailPage> = withContext(Dispatchers.IO) {
         runCatching {
-            val bearer = developerToken() ?: error("Unable to connect to Apple Music.")
-            val sf = storefront()
-            val userToken = TvSettings.appleMusicUserToken.value.trim().takeIf { it.isNotBlank() }
+            val bearer = withTimeoutOrNull(15_000L) { developerToken() } ?: error("Unable to connect to Apple Music.")
+            val userToken = normalizedUserToken()
+            val sf = if (userToken != null) resolveUserStorefront(bearer, userToken) else storefront()
 
             when {
                 browseId.startsWith("am:lib_playlist:") -> {
@@ -587,7 +643,7 @@ object AppleMusicTvRepository {
     // ── Private helpers ────────────────────────────────────────────────────────
 
     private suspend fun fetchUserPlaylistsShelf(bearer: String, userToken: String): HomeShelf? {
-        val body = ampGet("$AMP_API/me/library/playlists?limit=50", bearer, userToken) ?: return null
+        val body = ampGet("$AMP_API/me/library/playlists?limit=100", bearer, userToken) ?: return null
         val data = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray ?: return null
         val items = data.mapNotNull { parseShelfItem(it as? JsonObject, BrowseType.PLAYLIST, isLibrary = true) }
         return if (items.isNotEmpty()) HomeShelf(title = "Your Apple Music Playlists", items = items) else null
@@ -850,6 +906,7 @@ object AppleMusicTvRepository {
             .header("Authorization", "Bearer $bearer")
             .header("Origin", "https://music.apple.com")
             .header("Accept", "application/json")
+            .header("Accept-Language", "en-IN,en;q=0.9")
             .header("Cache-Control", "no-cache, no-store")
             .header("Pragma", "no-cache")
             .header("Referer", "https://music.apple.com/")
@@ -860,8 +917,15 @@ object AppleMusicTvRepository {
         return try {
             val (code, body) = executeCancellableWithCode(reqBuilder.build())
             if (code == 401 && allowRetryOn401) {
-                cachedDevToken = null
-                devTokenFetchedAtMs = 0L
+                synchronized(this) {
+                    if (userToken.isNullOrBlank() || !url.contains("/me/")) {
+                        rejectedDevTokens += bearer
+                    }
+                    if (cachedDevToken == bearer) {
+                        cachedDevToken = null
+                        devTokenExpiresAtMs = 0L
+                    }
+                }
                 val freshBearer = developerToken() ?: return null
                 return ampGet(url, freshBearer, userToken, allowRetryOn401 = false)
             }
@@ -874,30 +938,89 @@ object AppleMusicTvRepository {
         }
     }
 
+    private fun fetchWebText(url: String): String? {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept-Language", "en-IN,en;q=0.9")
+            .build()
+        return runCatching {
+            Http.client.newCall(req).execute().use { if (it.isSuccessful) it.body?.string() else null }
+        }.getOrNull() ?: runCatching {
+            Http.transportClient.newCall(req).execute().use { if (it.isSuccessful) it.body?.string() else null }
+        }.getOrNull()
+    }
+
+    private fun isWebPlayerToken(jwt: String): Boolean = runCatching {
+        val parts = jwt.split(".")
+        if (parts.size != 3) return false
+        val header = String(Base64.decode(parts[0], Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING), Charsets.UTF_8)
+        val payload = String(Base64.decode(parts[1], Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING), Charsets.UTF_8)
+        header.contains("WebPlayKid", ignoreCase = true) || payload.contains("AMPWebPlay", ignoreCase = true)
+    }.getOrDefault(false)
+
+    private fun jwtExpiryMs(jwt: String): Long? = runCatching {
+        val parts = jwt.split(".")
+        if (parts.size != 3) return null
+        val payload = String(Base64.decode(parts[1], Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING), Charsets.UTF_8)
+        val expSec = json.parseToJsonElement(payload).jsonObject["exp"]?.jsonPrimitive?.longOrNull ?: return null
+        expSec * 1_000L
+    }.getOrNull()
+
+    private fun extractBestJwt(text: String, now: Long): Pair<String, Long>? {
+        val candidates = Regex("""ey[A-Za-z0-9_-]+\.ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+""")
+            .findAll(text)
+            .map(MatchResult::value)
+            .distinct()
+            .filter { it !in rejectedDevTokens }
+            .mapNotNull { jwt ->
+                val exp = jwtExpiryMs(jwt) ?: (now + DEV_TOKEN_FALLBACK_TTL_MS)
+                if (exp > now + 30_000L) jwt to exp else null
+            }
+            .toList()
+        if (candidates.isEmpty()) return null
+        return candidates.firstOrNull { isWebPlayerToken(it.first) } ?: candidates.first()
+    }
+
     @Synchronized
     private fun developerToken(): String? {
         val now = System.currentTimeMillis()
         val existing = cachedDevToken
-        if (existing != null && (now - devTokenFetchedAtMs) < DEV_TOKEN_TTL_MS) {
+        if (existing != null && now < devTokenExpiresAtMs - 60_000L && existing !in rejectedDevTokens) {
             return existing
         }
-        val html = runCatching {
-            val req = Request.Builder().url(WEB_PLAYER).header("User-Agent", USER_AGENT).build()
-            Http.transportClient.newCall(req).execute().use { if (it.isSuccessful) it.body?.string() else null }
-        }.getOrNull() ?: return existing
+        val sf = storefront()
+        val pageUrls = listOf(
+            "https://music.apple.com/$sf/browse",
+            "https://music.apple.com/us/browse",
+            "https://beta.music.apple.com/$sf/browse",
+        ).distinct()
 
-        val jsMatch = Regex("""src="((?:https://music\.apple\.com)?/assets/index[^"]+\.js)"""").find(html)
-            ?: return existing
-        val rawSrc = jsMatch.groupValues[1]
-        val jsUrl = if (rawSrc.startsWith("http")) rawSrc else "https://music.apple.com$rawSrc"
-        val js = runCatching {
-            val req = Request.Builder().url(jsUrl).header("User-Agent", USER_AGENT).build()
-            Http.transportClient.newCall(req).execute().use { if (it.isSuccessful) it.body?.string() else null }
-        }.getOrNull() ?: return existing
-
-        val jwt = Regex("""eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6[^"']+""").find(js)?.value ?: return existing
-        cachedDevToken = jwt
-        devTokenFetchedAtMs = now
-        return jwt
+        for (pageUrl in pageUrls) {
+            val html = fetchWebText(pageUrl) ?: continue
+            // 1. Check inline HTML / meta config first (zero extra network round-trip if present)
+            extractBestJwt(html, now)?.let { (jwt, exp) ->
+                cachedDevToken = jwt
+                devTokenExpiresAtMs = exp
+                return jwt
+            }
+            // 2. Scan all index JS bundles (preferring modern non-legacy bundles first)
+            val scripts = Regex("""(?:https://music\.apple\.com)?/assets/index(?:-legacy)?[~-][A-Za-z0-9_.-]+\.js""")
+                .findAll(html)
+                .map(MatchResult::value)
+                .distinct()
+                .sortedBy { if (it.contains("-legacy")) 1 else 0 }
+                .toList()
+            for (rawSrc in scripts) {
+                val jsUrl = if (rawSrc.startsWith("http")) rawSrc else "https://music.apple.com$rawSrc"
+                val js = fetchWebText(jsUrl) ?: continue
+                extractBestJwt(js, now)?.let { (jwt, exp) ->
+                    cachedDevToken = jwt
+                    devTokenExpiresAtMs = exp
+                    return jwt
+                }
+            }
+        }
+        return existing?.takeIf { it !in rejectedDevTokens }
     }
 }

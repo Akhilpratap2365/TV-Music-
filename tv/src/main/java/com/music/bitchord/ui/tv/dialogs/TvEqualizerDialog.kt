@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -61,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.EqualizerMode
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
 import com.music.bitchord.ui.tv.components.TvButton
@@ -94,9 +97,18 @@ fun TvEqualizerDialog(
     onDismiss: () -> Unit,
 ) {
     val enabled by AppSettings.equalizerEnabled.collectAsState()
+    val currentMode by AppSettings.equalizerMode.collectAsState()
     val currentPreset by AppSettings.equalizerPreset.collectAsState()
     val bands by AppSettings.equalizerBands.collectAsState()
     var tab by remember { mutableStateOf(EqTab.BANDS) }
+
+    // TV exposes the 7-band manual/preset equalizer, so ensure DSP reads manualCurve()
+    // rather than staying on default EqualizerMode.DYNAMIC (which ignores equalizerBands).
+    LaunchedEffect(enabled, currentMode) {
+        if (enabled && currentMode != EqualizerMode.MANUAL) {
+            AppSettings.setEqualizerMode(EqualizerMode.MANUAL)
+        }
+    }
 
     val presets: List<Pair<EqualizerPreset, String>> = remember {
         listOf(
@@ -124,7 +136,11 @@ fun TvEqualizerDialog(
             title = "Equalizer",
             value = if (enabled) "On" else "Off",
             modifier = Modifier.tvInitialFocus(),
-            onClick = { AppSettings.setEqualizerEnabled(!enabled) },
+            onClick = {
+                val next = !enabled
+                if (next) AppSettings.setEqualizerMode(EqualizerMode.MANUAL)
+                AppSettings.setEqualizerEnabled(next)
+            },
         )
         Spacer(modifier = Modifier.height(14.dp))
         TvSegmented(
@@ -150,21 +166,16 @@ fun TvEqualizerDialog(
                                     while (it.size <= index) it.add(0f)
                                     it[index] = newDb
                                 }
+                                AppSettings.setEqualizerMode(EqualizerMode.MANUAL)
                                 AppSettings.setEqualizerBands(updated)
                                 if (!enabled) AppSettings.setEqualizerEnabled(true)
-                            },
-                            onReset = {
-                                val updated = bands.toMutableList().also {
-                                    if (it.size > index) it[index] = 0f
-                                }
-                                AppSettings.setEqualizerBands(updated)
                             },
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Up and down set a band. Select resets it.",
+                    text = "Press Select on a band to adjust with Up/Down. Press Select or Back when done.",
                     style = TvType.Caption,
                     color = TvGlass.TextTertiary,
                 )
@@ -172,6 +183,7 @@ fun TvEqualizerDialog(
                 TvButton(
                     text = "Reset All",
                     onClick = {
+                        AppSettings.setEqualizerMode(EqualizerMode.MANUAL)
                         AppSettings.setEqualizerBands(List(EqLayout.MANUAL_COUNT) { 0f })
                         AppSettings.setEqualizerPreset(EqualizerPreset.FLAT)
                     },
@@ -193,8 +205,9 @@ fun TvEqualizerDialog(
                         title = label,
                         trailingIcon = if (selected) Icons.Default.Check else null,
                         onClick = {
-                            AppSettings.setEqualizerEnabled(preset != EqualizerPreset.FLAT)
+                            AppSettings.setEqualizerMode(EqualizerMode.MANUAL)
                             AppSettings.setEqualizerPreset(preset)
+                            AppSettings.setEqualizerEnabled(preset != EqualizerPreset.FLAT)
                         },
                     )
                 }
@@ -213,15 +226,16 @@ private fun TvBandFader(
     gainDb: Float,
     enabled: Boolean,
     onGainChange: (Float) -> Unit,
-    onReset: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
+    var adjusting by remember { mutableStateOf(false) }
 
     val targetScale = when {
         isPressed -> 0.94f
-        isFocused -> 1.08f
+        adjusting -> 1.10f
+        isFocused -> 1.06f
         else -> 1.0f
     }
     val faderScale by animateFloatAsState(
@@ -241,24 +255,56 @@ private fun TvBandFader(
                 scaleY = faderScale
             }
             .clip(RoundedCornerShape(10.dp))
-            .background(if (isFocused) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+            .background(
+                when {
+                    adjusting -> Color.White.copy(alpha = 0.22f)
+                    isFocused -> Color.White.copy(alpha = 0.12f)
+                    else -> Color.Transparent
+                },
+            )
+            .then(
+                if (adjusting) {
+                    Modifier.border(1.5.dp, Color.White, RoundedCornerShape(10.dp))
+                } else {
+                    Modifier
+                },
+            )
+            .onFocusChanged { state ->
+                if (!state.isFocused && adjusting) adjusting = false
+            }
             .focusable(interactionSource = interactionSource)
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (event.nativeKeyEvent.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP -> {
-                        val next = (gainDb + 1.0f).coerceIn(-maxDb, maxDb)
-                        onGainChange(next)
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                        adjusting = !adjusting
                         true
+                    }
+                    KeyEvent.KEYCODE_BACK -> {
+                        if (adjusting) {
+                            adjusting = false
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        if (adjusting) {
+                            val next = (gainDb + 1.0f).coerceIn(-maxDb, maxDb)
+                            onGainChange(next)
+                            true
+                        } else {
+                            false
+                        }
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        val next = (gainDb - 1.0f).coerceIn(-maxDb, maxDb)
-                        onGainChange(next)
-                        true
-                    }
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                        onReset()
-                        true
+                        if (adjusting) {
+                            val next = (gainDb - 1.0f).coerceIn(-maxDb, maxDb)
+                            onGainChange(next)
+                            true
+                        } else {
+                            false
+                        }
                     }
                     else -> false
                 }
