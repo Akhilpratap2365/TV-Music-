@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -80,6 +82,8 @@ object AppleMusicTvRepository {
     @Volatile
     private var detectedStorefrontCode: String? = null
 
+    private val tokenLock = Any()
+    private val devTokenMutex = Mutex()
     private val rejectedDevTokens = HashSet<String>()
     private const val DEV_TOKEN_FALLBACK_TTL_MS = 6 * 60 * 60 * 1000L
 
@@ -171,6 +175,7 @@ object AppleMusicTvRepository {
         ) {
             raw = runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
         }
+        raw = raw.filter { it in '\u0021'..'\u007e' }
         return raw.takeIf { it.isNotBlank() }
     }
 
@@ -197,9 +202,6 @@ object AppleMusicTvRepository {
         if (sf != null) {
             detectedStorefrontToken = userToken
             detectedStorefrontCode = sf
-            if (TvSettings.appleMusicStorefront.value.lowercase(Locale.ROOT) != sf) {
-                TvSettings.setAppleMusicAuth(userToken, sf)
-            }
             return sf
         }
         return storefront()
@@ -296,8 +298,9 @@ object AppleMusicTvRepository {
                     parseChartGroup(results?.get("albums")?.jsonArray, "Top Albums", BrowseType.ALBUM)?.let(shelves::add)
                 }
 
-                if (shelves.isEmpty()) error("No Apple Music shelves available right now.")
-                shelves
+                val uniqueShelves = dedupeShelves(shelves)
+                if (uniqueShelves.isEmpty()) error("No Apple Music shelves available right now.")
+                uniqueShelves
             }
         }.onFailure { if (it is CancellationException) throw it }
     }
@@ -389,10 +392,12 @@ object AppleMusicTvRepository {
                 val librarySongs = songsDef.await()
                 val favorites = runCatching { fetchUserFavoriteSongs(bearer, userToken, playlistsShelf) }.getOrDefault(emptyList())
 
-                val shelves = listOfNotNull(playlistsShelf, albumsShelf, artistsShelf).filter { it.items.isNotEmpty() }
+                val shelves = dedupeShelves(listOfNotNull(playlistsShelf, albumsShelf, artistsShelf))
+                val uniqueLibrarySongs = librarySongs.distinctBy { it.videoId }
+                val uniqueFavorites = favorites.distinctBy { it.videoId }
                 LibraryPage(
-                    likedSongs = favorites.ifEmpty { librarySongs.take(50) },
-                    librarySongs = librarySongs,
+                    likedSongs = uniqueFavorites.ifEmpty { uniqueLibrarySongs.take(50) },
+                    librarySongs = uniqueLibrarySongs,
                     shelves = shelves,
                 )
             }
@@ -529,7 +534,8 @@ object AppleMusicTvRepository {
                         ?.get("albums")?.jsonObject
                         ?.get("data")?.jsonArray.orEmpty()
                         .mapNotNull { parseShelfItem(it as? JsonObject, BrowseType.ALBUM, isLibrary = isLib) }
-                    val sections = if (albums.isNotEmpty()) listOf(HomeShelf("Albums", albums)) else emptyList()
+                    val uniqueAlbums = dedupeShelfItems(albums)
+                    val sections = if (uniqueAlbums.isNotEmpty()) listOf(HomeShelf("Albums", uniqueAlbums)) else emptyList()
 
                     DetailPage(
                         browseId = browseId,
@@ -872,24 +878,54 @@ object AppleMusicTvRepository {
         }.getOrDefault(emptyList())
     }
 
+    private fun dedupeShelfItems(items: List<ShelfItem>): List<ShelfItem> {
+        val seen = HashSet<String>(items.size)
+        return items.filter { item ->
+            val key = item.browseId ?: item.videoId ?: "${item.title}|${item.subtitle}"
+            seen.add(key)
+        }
+    }
+
+    private fun dedupeShelves(shelves: List<HomeShelf>): List<HomeShelf> {
+        val seenTitles = HashSet<String>(shelves.size)
+        return shelves.mapNotNull { shelf ->
+            val cleanItems = dedupeShelfItems(shelf.items)
+            if (cleanItems.isEmpty()) return@mapNotNull null
+            val normTitle = shelf.title.trim().lowercase(Locale.ROOT)
+            if (!seenTitles.add(normTitle)) return@mapNotNull null
+            shelf.copy(items = cleanItems)
+        }
+    }
+
     private suspend fun executeCancellableWithCode(request: Request): Pair<Int, String?> =
         suspendCancellableCoroutine { cont ->
             val call = Http.transportClient.newCall(request)
-            cont.invokeOnCancellation { call.cancel() }
+            cont.invokeOnCancellation { runCatching { call.cancel() } }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    if (cont.isCancelled) return
-                    cont.resumeWithException(e)
+                    if (cont.isActive) {
+                        runCatching { cont.resumeWithException(e) }
+                    }
                 }
 
                 override fun onResponse(call: Call, response: Response) {
-                    response.use { resp ->
-                        if (cont.isCancelled) return
-                        val body = if (resp.isSuccessful) resp.body?.string() else null
-                        if (!resp.isSuccessful) {
-                            Log.w(TAG, "AMP HTTP ${resp.code} for ${request.url}")
+                    try {
+                        response.use { resp ->
+                            if (!cont.isActive) return
+                            val body = if (resp.isSuccessful) {
+                                runCatching { resp.body?.string() }.getOrNull()
+                            } else {
+                                Log.w(TAG, "AMP HTTP ${resp.code} for ${request.url}")
+                                null
+                            }
+                            if (cont.isActive) {
+                                runCatching { cont.resume(resp.code to body) }
+                            }
                         }
-                        cont.resume(resp.code to body)
+                    } catch (t: Throwable) {
+                        if (cont.isActive) {
+                            runCatching { cont.resumeWithException(t) }
+                        }
                     }
                 }
             })
@@ -901,23 +937,23 @@ object AppleMusicTvRepository {
         userToken: String?,
         allowRetryOn401: Boolean = true,
     ): String? {
-        val reqBuilder = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer $bearer")
-            .header("Origin", "https://music.apple.com")
-            .header("Accept", "application/json")
-            .header("Accept-Language", "en-IN,en;q=0.9")
-            .header("Cache-Control", "no-cache, no-store")
-            .header("Pragma", "no-cache")
-            .header("Referer", "https://music.apple.com/")
-            .header("User-Agent", USER_AGENT)
-        if (!userToken.isNullOrBlank()) {
-            reqBuilder.header("Media-User-Token", userToken)
-        }
         return try {
+            val reqBuilder = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $bearer")
+                .header("Origin", "https://music.apple.com")
+                .header("Accept", "application/json")
+                .header("Accept-Language", "en-IN,en;q=0.9")
+                .header("Cache-Control", "no-cache, no-store")
+                .header("Pragma", "no-cache")
+                .header("Referer", "https://music.apple.com/")
+                .header("User-Agent", USER_AGENT)
+            if (!userToken.isNullOrBlank()) {
+                reqBuilder.header("Media-User-Token", userToken)
+            }
             val (code, body) = executeCancellableWithCode(reqBuilder.build())
             if (code == 401 && allowRetryOn401) {
-                synchronized(this) {
+                synchronized(tokenLock) {
                     if (userToken.isNullOrBlank() || !url.contains("/me/")) {
                         rejectedDevTokens += bearer
                     }
@@ -938,17 +974,22 @@ object AppleMusicTvRepository {
         }
     }
 
-    private fun fetchWebText(url: String): String? {
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", USER_AGENT)
-            .header("Accept-Language", "en-IN,en;q=0.9")
-            .build()
-        return runCatching {
-            Http.client.newCall(req).execute().use { if (it.isSuccessful) it.body?.string() else null }
-        }.getOrNull() ?: runCatching {
-            Http.transportClient.newCall(req).execute().use { if (it.isSuccessful) it.body?.string() else null }
-        }.getOrNull()
+    private suspend fun fetchWebText(url: String): String? {
+        return try {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept-Language", "en-IN,en;q=0.9")
+                .build()
+            withTimeoutOrNull(6_000L) {
+                executeCancellableWithCode(req).second
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Log.w(TAG, "Web fetch failed for $url: ${t.message}")
+            null
+        }
     }
 
     private fun isWebPlayerToken(jwt: String): Boolean = runCatching {
@@ -968,11 +1009,12 @@ object AppleMusicTvRepository {
     }.getOrNull()
 
     private fun extractBestJwt(text: String, now: Long): Pair<String, Long>? {
+        val rejected = synchronized(tokenLock) { rejectedDevTokens.toSet() }
         val candidates = Regex("""ey[A-Za-z0-9_-]+\.ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+""")
             .findAll(text)
             .map(MatchResult::value)
             .distinct()
-            .filter { it !in rejectedDevTokens }
+            .filter { it !in rejected }
             .mapNotNull { jwt ->
                 val exp = jwtExpiryMs(jwt) ?: (now + DEV_TOKEN_FALLBACK_TTL_MS)
                 if (exp > now + 30_000L) jwt to exp else null
@@ -982,12 +1024,12 @@ object AppleMusicTvRepository {
         return candidates.firstOrNull { isWebPlayerToken(it.first) } ?: candidates.first()
     }
 
-    @Synchronized
-    private fun developerToken(): String? {
+    private suspend fun developerToken(): String? = devTokenMutex.withLock {
         val now = System.currentTimeMillis()
         val existing = cachedDevToken
-        if (existing != null && now < devTokenExpiresAtMs - 60_000L && existing !in rejectedDevTokens) {
-            return existing
+        val isRejected = synchronized(tokenLock) { existing != null && existing in rejectedDevTokens }
+        if (existing != null && now < devTokenExpiresAtMs - 60_000L && !isRejected) {
+            return@withLock existing
         }
         val sf = storefront()
         val pageUrls = listOf(
@@ -1002,14 +1044,15 @@ object AppleMusicTvRepository {
             extractBestJwt(html, now)?.let { (jwt, exp) ->
                 cachedDevToken = jwt
                 devTokenExpiresAtMs = exp
-                return jwt
+                return@withLock jwt
             }
-            // 2. Scan all index JS bundles (preferring modern non-legacy bundles first)
+            // 2. Scan index JS bundles (preferring modern non-legacy bundles first, capped to 3)
             val scripts = Regex("""(?:https://music\.apple\.com)?/assets/index(?:-legacy)?[~-][A-Za-z0-9_.-]+\.js""")
                 .findAll(html)
                 .map(MatchResult::value)
                 .distinct()
                 .sortedBy { if (it.contains("-legacy")) 1 else 0 }
+                .take(3)
                 .toList()
             for (rawSrc in scripts) {
                 val jsUrl = if (rawSrc.startsWith("http")) rawSrc else "https://music.apple.com$rawSrc"
@@ -1017,10 +1060,11 @@ object AppleMusicTvRepository {
                 extractBestJwt(js, now)?.let { (jwt, exp) ->
                     cachedDevToken = jwt
                     devTokenExpiresAtMs = exp
-                    return jwt
+                    return@withLock jwt
                 }
             }
         }
-        return existing?.takeIf { it !in rejectedDevTokens }
+        val stillRejected = synchronized(tokenLock) { existing != null && existing in rejectedDevTokens }
+        existing?.takeIf { !stillRejected }
     }
 }
